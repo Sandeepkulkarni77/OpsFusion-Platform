@@ -1,6 +1,12 @@
 # OpsFusion-Platform
 OpsFusion Platform is an end-to-end DevOps system that integrates CI/CD, containerization, Kubernetes orchestration, GitOps-based deployments, and observability into a unified automated workflow from development to production.
 
+## Project Reference
+
+This project follows the One2N SRE Bootcamp Exercises, which take an application from local development to a production-style environment through a series of hands-on milestones.
+
+Reference: https://one2n.io/sre-bootcamp/sre-bootcamp-exercises
+
 ---
 
 ##  Architecture diagram
@@ -1038,3 +1044,48 @@ vagrant halt
 ```
 
 To delete the database data as well, run docker compose down -v inside the VM instead of make stop. To remove the VM entirely, run `vagrant destroy` on the host machine. This removes the virtual machine but does not delete the project files in your repository.
+
+## Milestone 6 – Setup Kubernetes Cluster
+
+### Overview
+
+The objective of this milestone was to set up a three-node Kubernetes cluster using Minikube. The cluster will be used as the production-like environment for deploying the application, database, and dependent services in upcoming milestones.
+
+### Cluster Setup
+
+A three-node Minikube cluster was created using the Docker driver:
+
+```bash
+minikube start --nodes=3 --driver=docker
+```
+
+The cluster was verified using:
+
+```bash
+kubectl get nodes
+```
+
+### Node Configuration
+
+Each node was assigned a label based on its intended workload:
+
+| Node | Purpose | Label |
+|---|---|---|
+| `minikube` | Application workloads | `type=application` |
+| `minikube-m02` | Database workloads | `type=database` |
+| `minikube-m03` | Dependent services | `type=dependent_services` |
+
+The labels were added using:
+
+```bash
+kubectl label node minikube type=application
+kubectl label node minikube-m02 type=database
+kubectl label node minikube-m03 type=dependent_services
+```
+
+The final configuration was verified with:
+
+```bash
+kubectl get nodes --show-labels
+```
+
