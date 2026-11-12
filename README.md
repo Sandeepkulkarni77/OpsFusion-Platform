@@ -869,7 +869,7 @@ The pipeline runs on a self-hosted GitHub Actions runner and securely publishes 
 
 ### Overview
 
-This milestone extends OpsFusion-Platform with a multi-container deployment, Nginx load balancing, and Vagrant-based VM provisioning.
+This milestone extends OpsFusion-Platform with a multi-container deployment, Nginx load balancing, and Vagrant-based VM provisioning. The Vagrant VM is treated as the production environment: a Bash script provisions it, and Docker Compose and a Makefile deploy the stack.
 
 ### Architecture
 
@@ -886,64 +886,79 @@ This milestone extends OpsFusion-Platform with a multi-container deployment, Ngi
 
 <img width="607" height="455" alt="image" src="https://github.com/user-attachments/assets/e866acef-e591-467b-8393-b0316e62905b" />
 
+### Prerequisites
+
+On the host machine:
+- VirtualBox and Vagrant
+- Host port 8080 free (Vagrant will refuse to start the VM if something else is using it)
+- About 2 GB of free RAM for the VM
+- Postman, or Node.js to run the collection with newman
+
+# Tested with VirtualBox 7.2.6, Vagrant 2.4.9, and the bento/ubuntu-22.04 box. The VM runs Docker 29.9.3, Docker Compose v5.7.0, and GNU Make 4.3.
+
 ### Deployment
 
-1. Start and provision the virtual machine
+1. Create the environment file
 
-Run these commands on the host machine from the project root:
+Run on the host, from the project root:
 
+bash
+cp .env.example .env
+
+Then edit .env and set POSTGRES_PASSWORD. This must be done before vagrant up, because the project folder is copied into the VM when it boots. .env is git-ignored and never committed.
+
+2. Start and provision the virtual machine
+bash
 vagrant up
 
-2. Connect to the VM
+The first run downloads the box image and runs scripts/provision.sh, so it takes several minutes.
 
+3. Connect to the VM and deploy
+bash
 vagrant ssh
-
-3. Deploy the services
-
-Connect to the Vagrant VM from the **host machine**:
-
-```bash
-vagrant ssh
-```
-
-Run the following commands **inside the VM** to navigate to the shared project directory and deploy the application:
-
-```bash
 cd /vagrant
 make deploy
-```
 
-The deployment starts PostgreSQL, waits for the database health check to pass, applies database migrations, and builds and starts the two API containers and Nginx using Docker Compose.
+make deploy starts PostgreSQL, waits for its health check to pass, applies the database migrations, then builds and starts api1, api2, and nginx.
 
-### Verification
+Note: The project is copied into the VM with one-way rsync. If you edit files on the host, run vagrant rsync (on the host) before deploying again.
 
-Run the following commands **inside the VM** to verify the deployment:
+Verification
 
-```bash
-docker compose ps
-```
+Run these inside the VM.
 
-Check that PostgreSQL is healthy and that `api1`, `api2`, and `nginx` are running.
+Check that PostgreSQL is healthy and that api1, api2, and nginx are running:
 
-Test the API health endpoint:
+bash
+make status        # same as: docker compose ps
 
-```bash
+Test the health endpoint:
+
+bash
 curl -i http://localhost:8080/healthcheck
-```
 
-Expected response: `HTTP 200 OK` with a JSON response indicating that the service is healthy.
+Expected: HTTP 200 OK with a JSON response indicating the service is healthy.
 
-Inspect Nginx access logs to see incoming requests and their upstream API instances:
+Verify load balancing
 
-```bash
-docker compose logs nginx
-```
+Send several requests, then look at which API container handled each one:
 
-View application logs for troubleshooting:
+bash
+for i in 1 2 3 4; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/healthcheck; done
+docker compose logs --tail 8 nginx
 
-```bash
+Expected: four 200 responses, and Nginx log lines whose upstream= address alternates between two different containers:
+
+nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.3:8000 status=200
+nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.4:8000 status=200
+nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.3:8000 status=200
+nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.4:8000 status=200
+
+The exact IPs on your machine will differ; what matters is that two addresses alternate. The 10.0.2.2 client address appears when requests come from the host machine through the Vagrant port forward.
+
+Application logs
+bash
 docker compose logs api1 api2
-```
 
 ### API Endpoints
 
@@ -982,6 +997,16 @@ From Postman on the host machine, import:
 
 Set the collection's base URL to `http://localhost:8080` if needed, then run the requests in order. The collection tests the health check, student creation, listing, retrieval, update, deletion, and not-found handling. Automated assertions validate expected status codes and selected response fields.
 
+## Troubleshooting
+
+| Problem | Fix |
+| ------- | --- |
+| `vagrant up` says "Machine already provisioned" but `docker` is not found in the VM | Run `vagrant provision` on the host. |
+| `make deploy` fails because `.env` is missing or a variable is not set | Create `.env` on the host (step 1), run `vagrant rsync`, then deploy again. |
+| `vagrant up` fails because port 8080 is in use | Free the port (for example, `docker compose down` for any earlier local stack), then run `vagrant up` again. |
+| Changes made on the host are not visible in the VM | Run `vagrant rsync` on the host. |
+| VirtualBox cannot load its kernel module (`Key was rejected by service`) | Secure Boot is blocking the unsigned module. Enroll the module signing key with `mokutil --import` and reboot, or disable Secure Boot module validation. |
+
 ### Cleanup
 
 **1. Stop the application containers — inside the VM:**
@@ -990,8 +1015,7 @@ Set the collection's base URL to `http://localhost:8080` if needed, then run the
 make stop
 exit
 ```
-
-The `exit` command returns you to the host machine.
+make stop runs docker compose down, which removes the containers and network but keeps the PostgreSQL data volume. The exit command returns you to the host machine.
 
 **2. Halt the virtual machine — on the host machine:**
 
@@ -999,4 +1023,4 @@ The `exit` command returns you to the host machine.
 vagrant halt
 ```
 
-To remove the VM entirely, run `vagrant destroy` on the host machine. This removes the virtual machine but does not delete the project files in your repository.
+To delete the database data as well, run docker compose down -v inside the VM instead of make stop. To remove the VM entirely, run `vagrant destroy` on the host machine. This removes the virtual machine but does not delete the project files in your repository.
