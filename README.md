@@ -1,8 +1,6 @@
 # OpsFusion-Platform
 OpsFusion Platform is an end-to-end DevOps system that integrates CI/CD, containerization, Kubernetes orchestration, GitOps-based deployments, and observability into a unified automated workflow from development to production.
 
-## Project Reference
-
 This project follows the One2N SRE Bootcamp Exercises, which take an application from local development to a production-style environment through a series of hands-on milestones.
 
 Reference: https://one2n.io/sre-bootcamp/sre-bootcamp-exercises
