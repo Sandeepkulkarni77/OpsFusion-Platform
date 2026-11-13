@@ -21,6 +21,4 @@ install_docker() {
     usermod -aG docker vagrant
 }
 
-install_docker
-docker --version
-docker compose version
+
