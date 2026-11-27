@@ -9,7 +9,7 @@ Reference: https://one2n.io/sre-bootcamp/sre-bootcamp-exercises
 
 ##  Architecture diagram
 
-![Student API Architecture](./student-api-architecture.gif)
+![Student API Architecture](./student-api-architecture-hd.gif)
 
 ---
 
