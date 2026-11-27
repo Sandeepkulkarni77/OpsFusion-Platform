@@ -9,8 +9,7 @@ Reference: https://one2n.io/sre-bootcamp/sre-bootcamp-exercises
 
 ##  Architecture diagram
 
-<img width="1536" height="1024" alt="DevOps GitOps Architecture Overview" src="https://github.com/user-attachments/assets/5f4b8e7a-285a-40c5-bf55-0fbd22fa08e7" />
-
+![Student API Architecture](./student-api-architecture.gif)
 
 ---
 
