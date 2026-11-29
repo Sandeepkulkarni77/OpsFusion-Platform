@@ -1086,3 +1086,148 @@ The final configuration was verified with:
 kubectl get nodes --show-labels
 ```
 
+
+## Milestone 7 — Deploy OpsFusion-Platform on Kubernetes
+
+This milestone moves the Flask Student REST API and PostgreSQL from Docker Compose to a three-node Minikube cluster. The deployment uses Kubernetes manifests, node placement, persistent storage, database migration init containers, and Vault with External Secrets Operator (ESO) for database credentials.
+
+### Architecture
+
+```text
+Client / Postman
+      |
+Kubernetes Service (student-api:80)
+      |
+Student API Deployment (2 replicas; application node)
+      |  init: wait for PostgreSQL → run Flask migrations
+      |
+PostgreSQL Service → PostgreSQL StatefulSet + PVC (database node)
+
+Vault (vault namespace) → ESO (external-secrets namespace)
+                       → SecretStore / ExternalSecret
+                       → database-credentials Kubernetes Secret
+```
+
+### Node placement
+
+| Node | Label | Workload |
+|---|---|---|
+| `minikube` | `type=application` | Student API |
+| `minikube-m02` | `type=database` | PostgreSQL |
+| `minikube-m03` | `type=dependent_services` | Vault and supporting services |
+
+### Kubernetes manifests
+
+All Milestone 7 manifests are in `k8s/`.
+
+| File | Resources / purpose |
+|---|---|
+| `namespace.yml` | `student-api` namespace and `ops-fusion` ServiceAccount |
+| `api.yml` | API ConfigMap, Deployment, and Service; migration and database-wait init containers |
+| `database.yml` | PostgreSQL ConfigMap, headless Service, StatefulSet, and persistent storage |
+| `secretstore.yaml` | ESO SecretStore configured to use Vault |
+| `externalsecret.yaml` | Syncs database credentials from Vault into a Kubernetes Secret |
+
+### Prerequisites
+
+- Three-node Minikube cluster with the node labels shown above
+- `kubectl`, Docker, and Minikube
+- Vault and External Secrets Operator installed and configured in their own namespaces
+- Vault KV v2 path `secret/student-api/database` containing `POSTGRES_USER` and `POSTGRES_PASSWORD`
+- A locally built API image available to Minikube, tagged `opsfusion-api:milestone7`
+
+> Do not commit `.env` files, Vault tokens, or credentials.
+
+### Deploy
+
+Run these commands from the repository root. Ensure the cluster is running and Vault/ESO are ready before applying the application resources.
+
+Load the locally built image into Minikube, if it is not already available:
+
+```bash
+minikube image load opsfusion-api:milestone7
+```
+
+Apply resources in dependency order:
+
+```bash
+kubectl apply -f k8s/namespace.yml
+kubectl apply -f k8s/secretstore.yaml
+kubectl apply -f k8s/externalsecret.yaml
+kubectl apply -f k8s/database.yml
+kubectl apply -f k8s/api.yml
+```
+
+Wait for the ExternalSecret to sync and the workloads to become ready:
+
+```bash
+kubectl get secretstore,externalsecret -n student-api
+kubectl get pods,svc,pvc -n student-api -o wide
+kubectl rollout status statefulset/postgres -n student-api
+kubectl rollout status deployment/student-api -n student-api
+```
+
+### Verify the API
+
+Forward the Service port in one terminal:
+
+```bash
+kubectl port-forward -n student-api svc/student-api 8080:80
+```
+
+In another terminal, run:
+
+```bash
+curl -i http://localhost:8080/healthcheck
+curl -i http://localhost:8080/api/v1/students
+```
+
+The health check and list endpoint should return HTTP `200`.
+
+The Student API also supports:
+
+| Method | Endpoint | Expected success status |
+|---|---|---|
+| `POST` | `/api/v1/students` | `201` |
+| `GET` | `/api/v1/students` | `200` |
+| `GET` | `/api/v1/students/{id}` | `200` |
+| `PUT` | `/api/v1/students/{id}` | `200` |
+| `DELETE` | `/api/v1/students/{id}` | `204` |
+
+Use the existing Postman collection to exercise the CRUD endpoints.
+
+### Troubleshooting
+
+Inspect a pod:
+
+```bash
+kubectl describe pod -n student-api <pod-name>
+```
+
+Check init-container logs:
+
+```bash
+kubectl logs -n student-api <pod-name> -c database-migrations
+kubectl logs -n student-api <pod-name> -c wait-for-database
+```
+
+Inspect the ExternalSecret:
+
+```bash
+kubectl describe externalsecret database-credentials -n student-api
+```
+
+Check that Vault is reachable, the SecretStore is `Ready`, and the ExternalSecret has synced before troubleshooting database credentials. If a pod is pending, verify node labels and available resources.
+
+### Cleanup
+
+```bash
+kubectl delete -f k8s/api.yml
+kubectl delete -f k8s/database.yml
+kubectl delete -f k8s/externalsecret.yaml
+kubectl delete -f k8s/secretstore.yaml
+kubectl delete -f k8s/namespace.yml
+```
+
+> Deleting the database PVC may delete its data. Keep or remove persistent data deliberately; do not delete the namespace if you need to retain it.
+
