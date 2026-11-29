@@ -1231,3 +1231,240 @@ kubectl delete -f k8s/namespace.yml
 
 > Deleting the database PVC may delete its data. Keep or remove persistent data deliberately; do not delete the namespace if you need to retain it.
 
+# Milestone 8 – Helm Charts
+
+## Overview
+
+This milestone introduces Helm charts to deploy and manage the OpsFusion-Platform application and its PostgreSQL database on Kubernetes.
+
+Two Helm charts are maintained independently:
+
+- **opsfusion-database** – Deploys PostgreSQL using a StatefulSet, headless Service, ConfigMap, and persistent storage.
+- **opsfusion-api** – Deploys the Flask REST API using a Deployment, Service, and ConfigMap.
+
+Helm simplifies application deployment, configuration management, upgrades, and rollbacks.
+
+## Helm Chart Structure
+
+```text
+helm/
+├── opsfusion-api/
+│   ├── templates/
+│   ├── Chart.yaml
+│   └── values.yaml
+│
+└── opsfusion-database/
+    ├── templates/
+    ├── Chart.yaml
+    └── values.yaml
+```
+
+## Deployment Architecture
+
+The deployment consists of:
+
+- PostgreSQL running as a StatefulSet with a 2 Gi persistent volume claim.
+- A headless Service named `postgres-headless` for database connectivity.
+- Two Flask API replicas managed by a Kubernetes Deployment.
+- A ClusterIP Service named `student-api` exposing the API on port 80 and forwarding traffic to container port 8000.
+- Vault and External Secrets Operator managing database credentials through the `database-credentials` Kubernetes Secret.
+- Init containers that wait for PostgreSQL and execute database migrations before starting the application.
+
+## Prerequisites
+
+Before deploying the Helm charts, ensure the following components are available:
+
+- A running Kubernetes cluster.
+- Helm installed and configured.
+- Vault and External Secrets Operator configured as part of Milestone 7.
+- The `database-credentials` Secret synchronized in the `student-api` namespace.
+- Kubernetes nodes labeled for application and database workloads.
+
+Verify the node labels:
+
+```bash
+kubectl get nodes -L type
+```
+
+Verify the database credentials Secret:
+
+```bash
+kubectl get secret database-credentials -n student-api
+```
+
+## Build the Application Image
+
+The API chart uses the image `opsfusion-api:milestone7` with the `IfNotPresent` pull policy.
+
+For Minikube, build the image directly into the cluster:
+
+```bash
+minikube image build -t opsfusion-api:milestone7 .
+```
+
+## Deploy Using Helm
+
+Deploy the database chart first, followed by the API chart.
+
+### 1. Deploy PostgreSQL
+
+```bash
+helm upgrade --install opsfusion-database ./helm/opsfusion-database \
+  --namespace student-api \
+  --create-namespace
+```
+
+Verify the PostgreSQL StatefulSet:
+
+```bash
+kubectl rollout status statefulset/postgres -n student-api
+kubectl get pods -n student-api
+kubectl get pvc -n student-api
+```
+
+### 2. Deploy the REST API
+
+Once PostgreSQL is running, deploy the API chart:
+
+```bash
+helm upgrade --install opsfusion-api ./helm/opsfusion-api \
+  --namespace student-api
+```
+
+Verify the API Deployment:
+
+```bash
+kubectl rollout status deployment/student-api -n student-api
+```
+
+## Verify the Deployment
+
+Check the Helm releases:
+
+```bash
+helm list -n student-api
+```
+
+Check the Kubernetes resources:
+
+```bash
+kubectl get pods,deploy,svc,pvc -n student-api
+```
+
+The expected application state is:
+
+- PostgreSQL: 1/1 Running.
+- Student API: 2 replicas, each 1/1 Running.
+- PostgreSQL PVC: Bound.
+
+### Test the API Health Endpoint
+
+Forward the Kubernetes Service to the local machine:
+
+```bash
+kubectl port-forward svc/student-api 8080:80 -n student-api
+```
+
+In another terminal, execute:
+
+```bash
+curl http://127.0.0.1:8080/healthcheck
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+## Helm Upgrade
+
+Helm allows changes to chart configuration and templates to be applied without manually recreating Kubernetes resources.
+
+Upgrade the database chart:
+
+```bash
+helm upgrade opsfusion-database ./helm/opsfusion-database \
+  --namespace student-api
+```
+
+Upgrade the API chart:
+
+```bash
+helm upgrade opsfusion-api ./helm/opsfusion-api \
+  --namespace student-api
+```
+
+## Helm Release Management
+
+List deployed releases:
+
+```bash
+helm list -n student-api
+```
+
+Inspect a release:
+
+```bash
+helm status opsfusion-api -n student-api
+```
+
+View release history:
+
+```bash
+helm history opsfusion-api -n student-api
+```
+
+Rollback to a previous revision:
+
+```bash
+helm rollback opsfusion-api <REVISION> -n student-api
+```
+
+## Troubleshooting
+
+Inspect pod status:
+
+```bash
+kubectl get pods -n student-api
+```
+
+Describe a pod:
+
+```bash
+kubectl describe pod <POD_NAME> -n student-api
+```
+
+Inspect application logs:
+
+```bash
+kubectl logs <POD_NAME> -n student-api -c api
+```
+
+Inspect PostgreSQL logs:
+
+```bash
+kubectl logs postgres-0 -n student-api
+```
+
+Validate Helm chart configuration:
+
+```bash
+helm lint ./helm/opsfusion-database
+helm lint ./helm/opsfusion-api
+```
+
+Render chart templates locally:
+
+```bash
+helm template opsfusion-database ./helm/opsfusion-database
+helm template opsfusion-api ./helm/opsfusion-api
+```
+
+## Outcome
+
+Successfully migrated the Kubernetes application and database deployment to Helm charts.
+
+The application is managed through two independent Helm releases, making deployments, upgrades, and rollbacks easier to manage while preserving persistent PostgreSQL storage and integrating with the existing Vault and External Secrets configuration.
