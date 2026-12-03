@@ -1468,3 +1468,32 @@ helm template opsfusion-api ./helm/opsfusion-api
 Successfully migrated the Kubernetes application and database deployment to Helm charts.
 
 The application is managed through two independent Helm releases, making deployments, upgrades, and rollbacks easier to manage while preserving persistent PostgreSQL storage and integrating with the existing Vault and External Secrets configuration.
+
+# Milestone 9 – GitOps with Argo CD
+
+## Overview
+
+This milestone introduces Argo CD to OpsFusion-Platform to implement GitOps-based continuous deployment.
+
+Argo CD will continuously monitor the GitHub repository and reconcile the Kubernetes cluster with the desired state defined in the repository's Helm charts.
+
+The initial setup focuses on installing Argo CD declaratively and ensuring that its components run on the dedicated dependent-services node.
+
+## What Was Implemented So Far
+
+- Downloaded the official Argo CD installation manifest.
+- Created a dedicated `argocd` namespace declaratively.
+- Introduced Kustomize to manage the Argo CD installation.
+- Created node-placement patches for all seven Argo CD workloads.
+- Configured all Argo CD workloads to run on the node labeled `type=dependent_services`.
+- Preserved the existing Kubernetes OS node selector.
+- Successfully rendered and validated the Kustomize configuration.
+
+## Directory Structure
+
+```text
+argocd/
+├── install.yaml
+├── kustomization.yaml
+├── namespace.yaml
+└── node-placement.yaml
