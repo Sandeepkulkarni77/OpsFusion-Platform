@@ -9,9 +9,15 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-test-lint-deploy:
     runs-on: self-hosted
+
+    env:
+      IMAGE_TAG: ${{ github.sha }}
 
     steps:
       - name: Checkout code
@@ -41,4 +47,20 @@ jobs:
           context: .
           file: app/Dockerfile
           push: true
-          tags: sandeepkulkarn/opsfusion-api:1.0.0
+          tags: sandeepkulkarn/opsfusion-api:${{ env.IMAGE_TAG }}
+
+      - name: Update Helm image tag
+        run: |
+          sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" helm/opsfusion-api/values.yaml
+
+      - name: Commit and Push Helm Changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add helm/opsfusion-api/values.yaml
+
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update API image to ${IMAGE_TAG}"
+            git push
+          fi

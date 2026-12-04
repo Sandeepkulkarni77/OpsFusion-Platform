@@ -6,6 +6,7 @@ namespace: argocd
 resources:
   - namespace.yaml
   - install.yaml
+  - applications.yaml
 
 patches:
   - path: node-placement.yaml
