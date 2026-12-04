@@ -1473,27 +1473,121 @@ The application is managed through two independent Helm releases, making deploym
 
 ## Overview
 
-This milestone introduces Argo CD to OpsFusion-Platform to implement GitOps-based continuous deployment.
+This milestone introduces **Argo CD** to OpsFusion-Platform to implement GitOps-based continuous deployment.
 
-Argo CD will continuously monitor the GitHub repository and reconcile the Kubernetes cluster with the desired state defined in the repository's Helm charts.
+Argo CD continuously monitors the GitHub repository and reconciles the Kubernetes cluster with the desired state defined in the repository's Helm charts.
 
-The initial setup focuses on installing Argo CD declaratively and ensuring that its components run on the dedicated dependent-services node.
+## Argo CD Setup
 
-## What Was Implemented So Far
+Argo CD is installed declaratively using Kustomize. All seven Argo CD workloads are configured to run on the dedicated node labeled `type=dependent_services`.
 
-- Downloaded the official Argo CD installation manifest.
-- Created a dedicated `argocd` namespace declaratively.
-- Introduced Kustomize to manage the Argo CD installation.
-- Created node-placement patches for all seven Argo CD workloads.
-- Configured all Argo CD workloads to run on the node labeled `type=dependent_services`.
-- Preserved the existing Kubernetes OS node selector.
-- Successfully rendered and validated the Kustomize configuration.
+### Prerequisites
 
-## Directory Structure
+- A running Kubernetes cluster.
+- A node labeled `type=dependent_services`.
+- `kubectl` installed.
 
-```text
-argocd/
-├── install.yaml
-├── kustomization.yaml
-├── namespace.yaml
-└── node-placement.yaml
+### Install Argo CD
+
+From the repository root, apply the Argo CD configuration:
+
+```bash
+kubectl apply -k argocd/
+```
+
+Verify the installation:
+
+```bash
+kubectl get pods -n argocd -o wide
+```
+
+### Access Argo CD UI
+
+Start port forwarding:
+
+```bash
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+```
+
+Open `https://localhost:8080`.
+
+Retrieve the initial admin password:
+
+```bash
+kubectl get secret argocd-initial-admin-secret -n argocd \
+  -o jsonpath="{.data.password}" | base64 -d; echo
+```
+
+Log in using username `admin` and the retrieved password. Change the initial password after logging in.
+
+## Argo CD Applications
+
+Two applications are managed declaratively through `argocd/applications.yaml`:
+
+| Application | Helm Chart | Namespace |
+|---|---|---|
+| opsfusion-api | `helm/opsfusion-api` | student-api |
+| opsfusion-database | `helm/opsfusion-database` | student-api |
+
+Both applications use automated synchronization with pruning and self-healing enabled.
+
+The GitHub repository is public, so Argo CD does not require additional repository credentials.
+
+## CI/CD Integration
+
+The GitHub Actions workflow is defined in `.github/workflows/ci.yml`.
+
+It uses a self-hosted runner and requires the following GitHub repository secrets:
+
+- `DOCKERHUB_USERNAME`
+- `DOCKERHUB_TOKEN`
+
+The pipeline performs the following steps:
+
+1. Builds the application and runs tests and linting.
+2. Builds and pushes the Docker image to Docker Hub using the Git commit SHA as its tag.
+3. Updates `helm/opsfusion-api/values.yaml` with the new image tag.
+4. Commits and pushes the updated Helm values file to GitHub.
+5. Argo CD detects the Git change and automatically deploys the updated application.
+
+The workflow triggers on pushes to `main` affecting `app/**`. Manual execution is also supported through `workflow_dispatch`.
+
+## Argo CD Deployment Status
+
+Both applications are successfully synchronized and healthy.
+
+<img width="1912" height="933" alt="Argo CD Applications - Synced and Healthy" src="https://github.com/user-attachments/assets/27010586-783c-40f2-8413-94bae13a9141" />
+
+## Verification
+
+Check application synchronization and health:
+
+```bash
+kubectl get applications -n argocd
+```
+
+Check application and database pods:
+
+```bash
+kubectl get pods -n student-api -o wide
+```
+
+Verify the deployed API image:
+
+```bash
+kubectl get deployment student-api -n student-api \
+  -o jsonpath='{.spec.template.spec.containers[?(@.name=="api")].image}{"\n"}'
+```
+
+## GitOps Deployment Workflow
+
+The deployment process follows a **pull-based GitOps model**:
+
+- GitHub Actions handles continuous integration and publishes versioned Docker images.
+- GitHub remains the single source of truth for the desired Kubernetes configuration.
+- Argo CD continuously monitors the repository and detects configuration changes.
+- Automated synchronization reconciles the Kubernetes cluster with the latest Helm configuration.
+
+This eliminates the need for GitHub Actions to directly deploy applications to Kubernetes and enables Argo CD to continuously maintain the desired application state.
+
+
