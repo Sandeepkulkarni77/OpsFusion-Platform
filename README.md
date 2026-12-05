@@ -1819,12 +1819,99 @@ Returns the cumulative number of committed transactions since PostgreSQL statist
 - Kubernetes infrastructure dashboard created.
 - PostgreSQL monitoring dashboard under development.
 
-## Next Steps
+### Grafana Monitoring Dashboards
 
-The next phase will extend observability to centralized log collection using:
+#### 1. CPU Utilization
 
-- Grafana Loki for log aggregation and storage.
-- Grafana Alloy for log collection and forwarding.
+![CPU Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png)
 
-This will complement metrics-based monitoring with application and infrastructure logs, making troubleshooting more effective.
+**What it monitors:** Shows CPU utilization percentage for each Kubernetes node, helping identify nodes experiencing high CPU usage.
 
+**PromQL:**
+```promql
+100 * (
+  1 - avg by (instance) (
+    rate(node_cpu_seconds_total{mode="idle"}[5m])
+  )
+)
+```
+
+#### 2. Memory Utilization
+
+![Memory Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png)
+
+**What it monitors:** Displays memory utilization across Kubernetes nodes, helping identify memory pressure and potential resource constraints.
+
+**PromQL:**
+```promql
+100 * (
+  1 -
+  (
+    node_memory_MemAvailable_bytes
+    /
+    node_memory_MemTotal_bytes
+  )
+)
+```
+
+#### 3. Disk Utilization
+
+![Disk Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png)
+
+**What it monitors:** Tracks filesystem disk usage and helps identify storage capacity issues.
+
+**PromQL:**
+```promql
+100 * (
+  1 -
+  (
+    node_filesystem_avail_bytes
+    /
+    node_filesystem_size_bytes
+  )
+)
+```
+
+#### 4. Network Transmit
+
+![Network Transmit](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png)
+
+**What it monitors:** Measures outgoing network traffic from Kubernetes nodes in bytes per second.
+
+**PromQL:**
+```promql
+sum by (instance) (
+  rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m])
+)
+```
+
+#### 5. Network Receive
+
+![Network Receive](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png)
+
+**What it monitors:** Measures incoming network traffic to Kubernetes nodes in bytes per second.
+
+**PromQL:**
+```promql
+sum by (instance) (
+  rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m])
+)
+```
+
+#### 6. PostgreSQL Monitoring
+
+![PostgreSQL Monitoring](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png)
+
+**What it monitors:** Tracks PostgreSQL database activity, including active connections and transaction throughput, using PostgreSQL Exporter metrics.
+
+**Active Database Connections:**
+```promql
+pg_stat_database_numbackends{datname="opsfusion"}
+```
+
+**Transaction Commits per Second:**
+```promql
+sum by (datname) (
+  rate(pg_stat_database_xact_commit{datname="opsfusion"}[5m])
+)
+```
