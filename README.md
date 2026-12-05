@@ -1590,4 +1590,241 @@ The deployment process follows a **pull-based GitOps model**:
 
 This eliminates the need for GitHub Actions to directly deploy applications to Kubernetes and enables Argo CD to continuously maintain the desired application state.
 
+ 
+
+# Milestone 10 – Setup an observability stack
+
+## Overview
+
+This milestone introduces metrics-based monitoring for the OpsFusion-Platform Kubernetes environment using Prometheus and Grafana.
+
+The observability stack collects infrastructure, Kubernetes, application endpoint, and PostgreSQL metrics to provide visibility into service health and resource utilization.
+
+## Architecture
+
+The observability components are deployed in the `observability` namespace, with workloads scheduled on the node labeled `type=dependent_services`.
+
+PostgreSQL Exporter runs alongside the database workload in the `student-api` namespace.
+
+```text
+                    Kubernetes Cluster
+                           |
+             +-------------+-------------+
+             |                           |
+             v                           v
+      Observability Namespace      student-api Namespace
+             |                           |
+       +-----+------+                    |
+       |            |                    |
+       v            v                    v
+   Prometheus    Grafana          PostgreSQL Exporter
+       |            |                    |
+       |            |                    v
+       |            |                PostgreSQL
+       |            |
+       +------------+
+        Prometheus
+        Data Source
+```
+
+## Components Implemented
+
+| Component | Responsibility |
+|---|---|
+| Prometheus | Collects and stores time-series metrics |
+| Grafana | Visualizes metrics through dashboards |
+| Node Exporter | Exposes Linux host-level metrics |
+| kube-state-metrics | Exposes Kubernetes object and workload state metrics |
+| PostgreSQL Exporter | Exposes PostgreSQL database metrics |
+| Blackbox Exporter | Probes internal HTTP endpoints for availability |
+
+## Deployment Configuration
+
+Configuration files are maintained under:
+
+```text
+observability/
+├── namespace.yaml
+├── prometheus/
+│   └── values.yaml
+├── grafana/
+│   └── values.yaml
+└── postgres-exporter/
+    └── values.yaml
+```
+
+### 1. Create the Observability Namespace
+
+```bash
+kubectl apply -f observability/namespace.yaml
+```
+
+### 2. Deploy Prometheus
+
+Prometheus is deployed using the `prometheus-community/prometheus` Helm chart.
+
+```bash
+helm upgrade --install prometheus prometheus-community/prometheus \
+  --namespace observability \
+  --version 31.0.2 \
+  --values observability/prometheus/values.yaml
+```
+
+The Prometheus configuration includes:
+
+- Persistent storage.
+- Resource requests and limits.
+- Node selection for the `dependent_services` node.
+- Node Exporter and kube-state-metrics monitoring.
+- PostgreSQL Exporter scraping.
+- Blackbox HTTP probing.
+
+### 3. Deploy PostgreSQL Exporter
+
+PostgreSQL Exporter collects database statistics from PostgreSQL.
+
+It uses the existing `database-credentials` Kubernetes Secret rather than storing database credentials directly in the configuration file.
+
+```bash
+helm upgrade --install postgres-exporter \
+  prometheus-community/prometheus-postgres-exporter \
+  --namespace student-api \
+  --version 8.3.0 \
+  --values observability/postgres-exporter/values.yaml
+```
+
+The exporter is scheduled on the database node and exposes metrics through its Kubernetes Service.
+
+### 4. Deploy Blackbox Exporter
+
+Blackbox Exporter is used to probe internal HTTP endpoints.
+
+```bash
+helm upgrade --install blackbox \
+  prometheus-community/prometheus-blackbox-exporter \
+  --namespace observability \
+  --version 12.0.0 \
+  --set nodeSelector.type=dependent_services
+```
+
+The configured HTTP probe targets are:
+
+- Student REST API
+- Argo CD server
+- Vault
+
+Prometheus uses the `blackbox-http` scrape job to collect probe results.
+
+### 5. Deploy Grafana
+
+Grafana is deployed using the Grafana Helm chart.
+
+```bash
+helm upgrade --install grafana grafana/grafana \
+  --namespace observability \
+  --values observability/grafana/values.yaml
+```
+
+Grafana is configured with:
+
+- Persistent storage.
+- Resource requests and limits.
+- Node selection for the `dependent_services` node.
+- Prometheus as its default data source.
+
+## Accessing the Monitoring Dashboards
+
+Use port forwarding to access Grafana locally:
+
+```bash
+kubectl port-forward -n observability svc/grafana 3000:80
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+Log in using the configured Grafana administrator credentials.
+
+## Prometheus Verification
+
+Access the Prometheus UI:
+
+```bash
+kubectl port-forward -n observability svc/prometheus-server 9090:80
+```
+
+Open:
+
+```text
+http://localhost:9090
+```
+
+Verify scrape targets under:
+
+```text
+Status → Targets
+```
+
+The configured monitoring targets include:
+
+- Kubernetes API server
+- Kubernetes nodes
+- Kubernetes cAdvisor
+- Kubernetes pods
+- Kubernetes service endpoints
+- Node Exporter
+- PostgreSQL Exporter
+- Blackbox Exporter probes
+
+## PostgreSQL Metrics
+
+PostgreSQL Exporter exposes database-level metrics that can be queried using PromQL.
+
+### Active Database Connections
+
+```promql
+pg_stat_database_numbackends{datname="opsfusion"}
+```
+
+Returns the number of active connections associated with the `opsfusion` database.
+
+### Transaction Commits per Second
+
+```promql
+sum by (datname) (
+  rate(pg_stat_database_xact_commit{datname="opsfusion"}[5m])
+)
+```
+
+Calculates the per-second rate of committed transactions over a five-minute window.
+
+### Total Committed Transactions
+
+```promql
+pg_stat_database_xact_commit{datname="opsfusion"}
+```
+
+Returns the cumulative number of committed transactions since PostgreSQL statistics were last reset.
+
+## Current Implementation Status
+
+- Prometheus deployed and collecting metrics.
+- Grafana deployed with Prometheus configured as its data source.
+- Node Exporter and kube-state-metrics targets configured.
+- PostgreSQL Exporter deployed and successfully scraped.
+- Blackbox HTTP probes configured for the API, Argo CD, and Vault.
+- Kubernetes infrastructure dashboard created.
+- PostgreSQL monitoring dashboard under development.
+
+## Next Steps
+
+The next phase will extend observability to centralized log collection using:
+
+- Grafana Loki for log aggregation and storage.
+- Grafana Alloy for log collection and forwarding.
+
+This will complement metrics-based monitoring with application and infrastructure logs, making troubleshooting more effective.
 
