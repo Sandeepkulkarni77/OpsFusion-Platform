@@ -2066,7 +2066,7 @@ The centralized application logging pipeline is successfully implemented:
 
 **Application Logs → Grafana Alloy → Grafana Loki → Grafana**
 
-![Centralized Application Logging - Grafana Alloy and Loki](screenshots/observability/centralized-logging-loki.png)
+![Centralized Logging](screenshots/observability/centralized%20logging)
 
 
 
