@@ -1914,4 +1914,159 @@ pg_stat_database_numbackends{datname="opsfusion"}
 sum by (datname) (
   rate(pg_stat_database_xact_commit{datname="opsfusion"}[5m])
 )
+```---
+
+## Centralized Application Logging
+
+Centralized application logging is implemented using Grafana Alloy and Grafana Loki.
+
+Grafana Alloy discovers Kubernetes application pods and collects their logs. The collected logs are forwarded to Grafana Loki, where they are stored and queried through Grafana.
+
+### Logging Architecture
+
+```text
+       Student API Pods
+       (student-api namespace)
+                 |
+                 | Application Logs
+                 v
+           Grafana Alloy
+       (Kubernetes Discovery)
+                 |
+                 | Log Forwarding
+                 v
+            Grafana Loki
+          (Log Storage)
+                 |
+                 | LogQL Queries
+                 v
+              Grafana
+           (Log Visualization)
 ```
+
+### Components
+
+| Component | Responsibility |
+|---|---|
+| Grafana Alloy | Discovers Kubernetes pods and collects application logs |
+| Grafana Loki | Receives and stores application log streams |
+| Grafana | Queries and visualizes logs using LogQL |
+
+### 1. Deploy Grafana Loki
+
+Loki is deployed in the `observability` namespace using the Grafana Loki Helm chart.
+
+```bash
+helm upgrade --install loki grafana/loki \
+  --namespace observability \
+  --values observability/loki/values.yaml \
+  --set minio.enabled=false
+```
+
+**Configuration:**
+- SingleBinary deployment mode.
+- Persistent storage using a 5 Gi PVC.
+- Filesystem-based storage.
+- Seven-day log retention.
+- Resource requests and limits.
+- Scheduled on the `dependent_services` node.
+
+Loki exposes its HTTP API on port `3100`.
+
+Internal service endpoint:
+
+```text
+http://loki.observability.svc.cluster.local:3100
+```
+
+### 2. Deploy Grafana Alloy
+
+Grafana Alloy is deployed as a Kubernetes Deployment in the `observability` namespace.
+
+```bash
+helm upgrade --install alloy grafana/alloy \
+  --namespace observability \
+  --values observability/alloy/values.yaml
+```
+
+Alloy uses Kubernetes service discovery to identify application pods and collect their logs.
+
+The Alloy configuration:
+- Discovers Kubernetes pods through the Kubernetes API.
+- Filters application logs from the `student-api` namespace.
+- Selects the `api` container.
+- Uses `loki.source.kubernetes` to collect logs.
+- Uses `loki.write` to forward logs to Loki.
+
+Loki push endpoint:
+
+```text
+http://loki.observability.svc.cluster.local:3100/loki/api/v1/push
+```
+
+### 3. Configure Loki as a Grafana Data Source
+
+Loki is configured as a data source in Grafana.
+
+Navigate to:
+
+`Connections → Data Sources → Add data source → Loki`
+
+Configure the following URL:
+
+```text
+http://loki.observability.svc.cluster.local:3100
+```
+
+Save and test the data source.
+
+### 4. Query Application Logs Using LogQL
+
+Grafana Explore is used to query and inspect application logs stored in Loki.
+
+Select the Loki data source and execute the following query to retrieve Student API logs:
+
+```logql
+{namespace="student-api", container="api"}
+```
+
+To filter logs containing `INFO`:
+
+```logql
+{namespace="student-api", container="api"} |= "INFO"
+```
+
+These queries allow application logs to be filtered using Kubernetes labels and log content.
+
+### 5. Verify Centralized Logging
+
+Check the Alloy deployment:
+
+```bash
+kubectl get pods -n observability
+```
+
+Inspect Alloy logs:
+
+```bash
+kubectl logs -n observability deployment/alloy -c alloy --since=5m
+```
+
+Check Loki resources:
+
+```bash
+kubectl get pods,statefulsets,svc -n observability
+```
+
+Verify log collection by executing the LogQL queries in Grafana Explore.
+
+### Centralized Logging Result
+
+The centralized application logging pipeline is successfully implemented:
+
+**Application Logs → Grafana Alloy → Grafana Loki → Grafana**
+
+![Centralized Application Logging - Grafana Alloy and Loki](screenshots/observability/centralized-logging-loki.png)
+
+
+
