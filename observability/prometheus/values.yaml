@@ -1,0 +1,45 @@
+server:
+  nodeSelector:
+    type: dependent_services
+  podSecurityContext:
+    fsGroup: 65534
+
+  persistentVolume:
+    enabled: true
+    size: 2Gi
+
+  service:
+    enabled: true
+    type: ClusterIP
+    servicePort: 80
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+extraScrapeConfigs: |
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets:
+          - 'postgres-exporter-prometheus-postgres-exporter.student-api.svc.cluster.local:80'
+
+  - job_name: 'blackbox-http'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - 'http://student-api.student-api.svc.cluster.local'
+          - 'http://argocd-server.argocd.svc.cluster.local'
+          - 'http://vault.vault.svc.cluster.local:8200'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-prometheus-blackbox-exporter.observability.svc.cluster.local:9115

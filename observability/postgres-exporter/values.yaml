@@ -1,0 +1,32 @@
+
+config:
+  datasource:
+    host: postgres-headless.student-api.svc.cluster.local
+    port: "5432"
+    database: postgres
+    sslmode: disable
+    userSecret:
+      name: database-credentials
+      key: POSTGRES_USER
+    passwordSecret:
+      name: database-credentials
+      key: POSTGRES_PASSWORD
+
+  disableSettingsMetrics: false
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 9187
+
+nodeSelector:
+  type: database
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
