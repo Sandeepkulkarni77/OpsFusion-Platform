@@ -34,3 +34,6 @@ datasources:
         url: http://prometheus-server.observability.svc.cluster.local
         isDefault: true
         editable: true
+
+initChownData:
+  enabled: false

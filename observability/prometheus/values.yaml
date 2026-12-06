@@ -33,7 +33,7 @@ extraScrapeConfigs: |
       module: [http_2xx]
     static_configs:
       - targets:
-          - 'http://student-api.student-api.svc.cluster.local'
+          - 'http://student-api.student-api.svc.cluster.local/healthcheck'
           - 'http://argocd-server.argocd.svc.cluster.local'
           - 'http://vault.vault.svc.cluster.local:8200'
     relabel_configs:
