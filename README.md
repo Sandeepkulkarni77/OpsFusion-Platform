@@ -486,135 +486,220 @@ This is a pull-based deployment model: GitHub Actions does not directly deploy t
 
 # Milestone 10: Setup an Observability Stack
 
-Implemented an observability stack for the OpsFusion Kubernetes environment using Prometheus and Grafana for metrics monitoring, along with Grafana Alloy and Loki for centralized application logging.
+Implemented an observability stack for the OpsFusion Kubernetes environment using Prometheus and Grafana for metrics monitoring, and Grafana Alloy and Loki for centralized application logging.
 
 ## 1. Architecture
 
-The monitoring components run in the `observability` namespace, while PostgreSQL Exporter runs in the `student-api` namespace.
+The monitoring stack runs in the `observability` namespace, while PostgreSQL Exporter runs in the `student-api` namespace.
 
-```text
-                 Kubernetes Cluster
-                        |
-          +-------------+-------------+
-          |                           |
-   observability namespace     student-api namespace
-          |                           |
-     +----+-----+                 +---+--------+
-     |          |                 |            |
- Prometheus  Grafana          PostgreSQL   PostgreSQL
-     |                         Exporter     Database
-     |
-     +-- Node Exporter
-     +-- kube-state-metrics
-     +-- Blackbox Exporter
-```
+**Prometheus + Grafana — Metrics Monitoring**
 
-## 2. Monitoring Components
+Node Exporter + kube-state-metrics + PostgreSQL Exporter + Blackbox Exporter → Prometheus → Grafana
 
-| Component | Responsibility |
-|---|---|
-| Prometheus | Collects and stores metrics |
-| Grafana | Visualizes metrics through dashboards |
-| Node Exporter | Exposes Linux host metrics |
-| kube-state-metrics | Exposes Kubernetes resource and workload metrics |
-| PostgreSQL Exporter | Exposes database metrics |
-| Blackbox Exporter | Monitors HTTP endpoint availability |
+## 2. Deployment
 
-## 3. Deployment
-
-Configuration files are maintained under `observability/`:
-
-```text
-observability/
-├── namespace.yaml
-├── prometheus/
-│   └── values.yaml
-├── grafana/
-│   └── values.yaml
-└── postgres-exporter/
-    └── values.yaml
-```
-
-**Create the namespace:**
+Create the namespace:
 
 ```bash
 kubectl apply -f observability/namespace.yaml
 ```
 
-**Deploy Prometheus:**
+Deploy the monitoring components:
 
 ```bash
+# Deploy Prometheus
 helm upgrade --install prometheus prometheus-community/prometheus \
   --namespace observability \
   --version 31.0.2 \
   --values observability/prometheus/values.yaml
-```
 
-**Deploy PostgreSQL Exporter:**
-
-```bash
+# Deploy PostgreSQL Exporter
 helm upgrade --install postgres-exporter \
   prometheus-community/prometheus-postgres-exporter \
   --namespace student-api \
   --version 8.3.0 \
   --values observability/postgres-exporter/values.yaml
-```
 
-The exporter reuses the existing `database-credentials` Kubernetes Secret instead of storing credentials directly in the configuration file.
-
-**Deploy Blackbox Exporter:**
-
-```bash
+# Deploy Blackbox Exporter
 helm upgrade --install blackbox \
   prometheus-community/prometheus-blackbox-exporter \
   --namespace observability \
   --version 12.0.0 \
   --set nodeSelector.type=dependent_services
-```
 
-It monitors the Student API, Argo CD, and Vault HTTP endpoints.
-
-**Deploy Grafana:**
-
-```bash
+# Deploy Grafana
 helm upgrade --install grafana grafana/grafana \
   --namespace observability \
   --values observability/grafana/values.yaml
 ```
 
-Prometheus and Grafana are configured with persistent storage, resource requests and limits, and node selection for `type=dependent_services`.
+Prometheus is configured with persistent storage, resource limits, and scraping for Kubernetes and exporter metrics. PostgreSQL Exporter reuses the existing `database-credentials` Kubernetes Secret. Blackbox Exporter probes the Student API, Argo CD, and Vault.
 
-## 4. Accessing Monitoring Tools
+Grafana uses Prometheus as its default data source and is configured with persistent storage and resource limits.
 
-**Grafana:**
+## 3. Accessing Monitoring Tools
+
+**Grafana**
 
 ```bash
 kubectl port-forward -n observability svc/grafana 3000:80
 ```
 
-Open http://localhost:3000.
+Open [http://localhost:3000](http://localhost:3000).
 
-**Prometheus:**
+**Prometheus**
 
 ```bash
 kubectl port-forward -n observability svc/prometheus-server 9090:80
 ```
 
-Open http://localhost:9090.
+Open [http://localhost:9090](http://localhost:9090) and verify scrape targets under **Status → Targets**.
 
-Verify monitoring targets under **Status → Targets** in Prometheus.
+## 4. Grafana Monitoring Dashboards
 
-## 5. PostgreSQL Monitoring
+The dashboards monitor node resource utilization, network traffic, and PostgreSQL activity. Each includes a brief explanation and an expandable PromQL query.
 
-PostgreSQL Exporter provides database metrics such as active connections and transaction activity.
+\<table>
+\<tr>
+\<td width="50%" valign="top">
 
-**Active Database Connections:**
+**CPU Utilization**
+
+\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png" alt="CPU Utilization" width="100%"/>
+
+Measures CPU utilization for each Kubernetes node.
+
+\<details>
+\<summary>View PromQL Query\</summary>
+
+```promql
+100 * (
+  1 - avg by (instance) (
+    rate(node_cpu_seconds_total{mode="idle"}[5m])
+  )
+)
+```
+
+**What it does:** Calculates CPU usage by subtracting the average idle CPU percentage from 100% over a 5-minute window.
+
+\</details>
+\</td>
+\<td width="50%" valign="top">
+
+**Memory Utilization**
+
+\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png" alt="Memory Utilization" width="100%"/>
+
+Shows memory consumption across Kubernetes nodes.
+
+\<details>
+\<summary>View PromQL Query\</summary>
+
+```promql
+100 * (
+  1 - (
+    node_memory_MemAvailable_bytes
+    /
+    node_memory_MemTotal_bytes
+  )
+)
+```
+
+**What it does:** Calculates used memory as a percentage of total memory using available and total memory metrics.
+
+\</details>
+\</td>
+\</tr>
+\<tr>
+\<td width="50%" valign="top">
+
+**Disk Utilization**
+
+\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png" alt="Disk Utilization" width="100%"/>
+
+Tracks filesystem usage across Kubernetes nodes.
+
+\<details>
+\<summary>View PromQL Query\</summary>
+
+```promql
+100 * (
+  1 - (
+    node_filesystem_avail_bytes
+    /
+    node_filesystem_size_bytes
+  )
+)
+```
+
+**What it does:** Calculates the percentage of filesystem capacity currently in use.
+
+\</details>
+\</td>
+\<td width="50%" valign="top">
+
+**Network Transmit**
+
+\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png" alt="Network Transmit" width="100%"/>
+
+Measures outgoing network traffic in bytes per second.
+
+\<details>
+\<summary>View PromQL Query\</summary>
+
+```promql
+sum by (instance) (
+  rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m])
+)
+```
+
+**What it does:** Calculates outgoing network traffic per node over 5 minutes, excluding loopback and common virtual interfaces.
+
+\</details>
+\</td>
+\</tr>
+\<tr>
+\<td width="50%" valign="top">
+
+**Network Receive**
+
+\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png" alt="Network Receive" width="100%"/>
+
+Measures incoming network traffic in bytes per second.
+
+\<details>
+\<summary>View PromQL Query\</summary>
+
+```promql
+sum by (instance) (
+  rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m])
+)
+```
+
+**What it does:** Calculates incoming network traffic per node over 5 minutes, excluding loopback and common virtual interfaces.
+
+\</details>
+\</td>
+\<td width="50%" valign="top">
+
+**PostgreSQL Monitoring**
+
+\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png" alt="PostgreSQL Monitoring" width="100%"/>
+
+Monitors active database connections and transaction activity for `opsfusion`.
+
+\<details>
+\<summary>Active Database Connections\</summary>
 
 ```promql
 pg_stat_database_numbackends{datname="opsfusion"}
 ```
 
-**Transaction Commits per Second:**
+**What it does:** Returns the number of active PostgreSQL backends connected to the database.
+
+\</details>
+
+\<details> \<summary>Transaction Commits per Second\</summary>
 
 ```promql
 sum by (datname) (
@@ -622,56 +707,21 @@ sum by (datname) (
 )
 ```
 
-## 6. Grafana Monitoring Dashboards
+**What it does:** Calculates the average rate of committed database transactions per second over 5 minutes.
 
-The following dashboards provide visibility into Kubernetes node resource utilization, network traffic, and PostgreSQL activity.
+\</details> \</td> \</tr> \</table>
 
-**CPU Utilization**
-
-![CPU Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png)
-
-**Memory Utilization**
-
-![Memory Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png)
-
-**Disk Utilization**
-
-![Disk Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png)
-
-**Network Transmit**
-
-![Network Transmit](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png)
-
-**Network Receive**
-
-![Network Receive](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png)
-
-**PostgreSQL Monitoring**
-
-![PostgreSQL Monitoring](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png)
-
-## 7. Centralized Application Logging
+## 5. Centralized Application Logging
 
 Implemented centralized application logging using Grafana Alloy and Grafana Loki.
 
-Alloy discovers Kubernetes application pods, collects their logs, and forwards them to Loki for storage and querying through Grafana.
+**Centralized Logging Architecture**
 
-### Logging Architecture
+Student API Pods → Grafana Alloy → Loki → Grafana
 
-```text
-Student API Pods
-       |
-       v
-  Grafana Alloy
-       |
-       v
-   Grafana Loki
-       |
-       v
-     Grafana
-```
+Alloy discovers Kubernetes application pods, collects logs from the `api` container in the `student-api` namespace, and forwards them to Loki for storage and querying through Grafana.
 
-**Deploy Loki:**
+**Deploy Loki**
 
 ```bash
 helm upgrade --install loki grafana/loki \
@@ -682,7 +732,7 @@ helm upgrade --install loki grafana/loki \
 
 Loki uses SingleBinary mode, filesystem storage, a 5 Gi persistent volume, and seven-day log retention.
 
-**Deploy Grafana Alloy:**
+**Deploy Grafana Alloy**
 
 ```bash
 helm upgrade --install alloy grafana/alloy \
@@ -690,9 +740,7 @@ helm upgrade --install alloy grafana/alloy \
   --values observability/alloy/values.yaml
 ```
 
-Alloy collects logs from the `api` container in the `student-api` namespace and forwards them to Loki.
-
-Configure Loki in Grafana using:
+Configure Loki in Grafana using the internal service URL:
 
 ```text
 http://loki.observability.svc.cluster.local:3100
@@ -700,13 +748,13 @@ http://loki.observability.svc.cluster.local:3100
 
 **LogQL Queries**
 
-Student API logs:
+All Student API logs:
 
 ```logql
 {namespace="student-api", container="api"}
 ```
 
-Filter INFO messages:
+Filter logs containing `INFO`:
 
 ```logql
 {namespace="student-api", container="api"} |= "INFO"
@@ -714,37 +762,38 @@ Filter INFO messages:
 
 **Centralized Logging Result**
 
-![Centralized Logging](screenshots/observability/centralized%20logging)
 
 
 # Milestone 11: Dashboards & Alerts
 
 Implemented Prometheus alert rules and Alertmanager integration with Slack to detect infrastructure issues and application-level failures.
 
-**Alerting Flow:**
-
-Student API `/metrics` + Exporters → Prometheus → Alertmanager → Slack `#alerts`
+**Alerting Flow:** Student API `/metrics` + Exporters → Prometheus → Alertmanager → Slack `#alerts`.
 
 ## 1. Prometheus Alert Rules
 
-The Student API exposes a `/metrics` endpoint containing request counts, error counts, and request-duration metrics. Prometheus scrapes individual API pods through the `student-api` job.
+The Student API exposes a `/metrics` endpoint with request counts, error counts, and request-duration metrics:
 
-Alert rules are maintained in `observability/prometheus/values.yaml` under `serverFiles.alerting_rules.yml`.
+- `http_requests_total`
+- `http_request_errors_total`
+- `http_request_duration_seconds`
 
-| Alert | Condition |
-|---|---|
-| `HighCPUUsage` | CPU usage above 80% for 5 minutes |
-| `HighDiskUsage` | Disk usage above 80% for 5 minutes |
-| `ErrorRateSpike` | More than 5 server errors in 10 minutes |
-| `HighLatencyP90/P95/P99` | Latency above 0.5s / 1s / 2s for 2 minutes |
-| `HighRequestRate` | More than 5 requests/second (5-minute average) for 1 minute |
+Prometheus scrapes individual API pods through the `student-api` job. Alert rules are maintained in `observability/prometheus/values.yaml` under `serverFiles.alerting_rules.yml`.
+
+| Alert                      | Condition                                                     |
+| -------------------------- | ------------------------------------------------------------- |
+| `HighCPUUsage`             | CPU usage above 80% for 5 minutes                             |
+| `HighDiskUsage`            | Disk usage above 80% for 5 minutes                            |
+| `ErrorRateSpike`           | More than 5 server errors in 10 minutes                       |
+| `HighLatencyP90/P95/P99`   | Latency above 0.5s / 1s / 2s for 2 minutes                    |
+| `HighRequestRate`          | More than 5 requests/second (5-minute average) for 1 minute   |
 | `CriticalServiceRestarted` | PostgreSQL, Vault, or Argo CD pod restarted within 10 minutes |
 
 ## 2. Slack Notifications
 
-Configured Alertmanager to send firing and resolved alerts to the Slack `#alerts` channel using an Incoming Webhook.
+Alertmanager sends firing and resolved alerts to the Slack `#alerts` channel using an Incoming Webhook.
 
-The webhook URL is stored in a Kubernetes Secret to prevent sensitive credentials from being committed to Git.
+The webhook URL is stored in a Kubernetes Secret rather than committed to Git.
 
 ```bash
 read -p "Paste Slack webhook URL: " URL
@@ -756,7 +805,7 @@ kubectl create secret generic slack-webhook \
 unset URL
 ```
 
-Alertmanager reads the webhook URL from the mounted Secret at:
+Alertmanager reads the mounted Secret from:
 
 ```text
 /etc/alertmanager/secrets/slack/url
@@ -773,7 +822,7 @@ helm upgrade prometheus prometheus-community/prometheus \
 
 ## 3. Alert Verification
 
-A test alert can be sent directly to Alertmanager:
+Send a test alert to Alertmanager:
 
 ```bash
 kubectl run am-test --rm -it --restart=Never -n observability \
@@ -790,22 +839,39 @@ Check alert states:
 kubectl port-forward -n observability svc/prometheus-server 9191:80
 ```
 
-Open http://localhost:9191/alerts.
+Open [http://localhost:9191/alerts](http://localhost:9191/alerts).
 
 ### Alerting Screenshots
 
+\<table>
+\<tr>
+\<td width="50%" valign="top">
+
 **Slack Notifications**
 
-![Slack Alerts](screenshots/m11-slack-alerts.png)
+\<img src="./screenshots/m11-slack-alerts.png" alt="Slack Notifications" width="100%"/>
+
+\</td>
+\<td width="50%" valign="top">
 
 **Prometheus Alerts**
 
-![Prometheus Alerts](screenshots/m11-prometheus-alerts.png)
+\<img src="./screenshots/m11-prometheus-alerts.png" alt="Prometheus Alerts" width="100%"/>
 
+\</td>
+\</tr>
+\</table>
+
+---
 
 ## Reference
 
 This project follows the practical milestones in the [One2N SRE Bootcamp Exercises](https://one2n.io/sre-bootcamp/sre-bootcamp-exercises).
+
+## Author
+
+**Sandeep Kulkarni**
+
 
 ## Author
 
