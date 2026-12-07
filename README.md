@@ -557,11 +557,19 @@ Open [http://localhost:9090](http://localhost:9090) and verify scrape targets un
 
 ## 4. Grafana Monitoring Dashboards
 
-The dashboards monitor node resource utilization, network traffic, and PostgreSQL activity. Each includes a brief explanation and an expandable PromQL query.
+The project includes dashboards for Kubernetes node metrics, Kubernetes object state, PostgreSQL performance, endpoint availability, and application error logs.
 
-\<table>
-\<tr>
-\<td width="50%" valign="top">
+| Dashboard                   | Data Source         | Grafana Dashboard ID |
+| --------------------------- | ------------------- | -------------------- |
+| Node Metrics                | Node Exporter       | `1860`               |
+| Kubernetes State            | kube-state-metrics  | `13332`              |
+| PostgreSQL Metrics          | PostgreSQL Exporter | `9628`               |
+| Blackbox (Uptime & Latency) | Blackbox Exporter   | `7587`               |
+| Application Error Logs      | Loki                | Custom               |
+
+The following panels provide a closer look at the implemented monitoring metrics. Each includes a brief explanation and an expandable PromQL query.
+
+\<table> \<tr> \<td width="50%" valign="top">
 
 **CPU Utilization**
 
@@ -569,8 +577,7 @@ The dashboards monitor node resource utilization, network traffic, and PostgreSQ
 
 Measures CPU utilization for each Kubernetes node.
 
-\<details>
-\<summary>View PromQL Query\</summary>
+\<details> \<summary>View PromQL Query\</summary>
 
 ```promql
 100 * (
@@ -582,9 +589,7 @@ Measures CPU utilization for each Kubernetes node.
 
 **What it does:** Calculates CPU usage by subtracting the average idle CPU percentage from 100% over a 5-minute window.
 
-\</details>
-\</td>
-\<td width="50%" valign="top">
+\</details> \</td> \<td width="50%" valign="top">
 
 **Memory Utilization**
 
@@ -592,8 +597,7 @@ Measures CPU utilization for each Kubernetes node.
 
 Shows memory consumption across Kubernetes nodes.
 
-\<details>
-\<summary>View PromQL Query\</summary>
+\<details> \<summary>View PromQL Query\</summary>
 
 ```promql
 100 * (
@@ -619,8 +623,7 @@ Shows memory consumption across Kubernetes nodes.
 
 Tracks filesystem usage across Kubernetes nodes.
 
-\<details>
-\<summary>View PromQL Query\</summary>
+\<details> \<summary>View PromQL Query\</summary>
 
 ```promql
 100 * (
@@ -634,9 +637,7 @@ Tracks filesystem usage across Kubernetes nodes.
 
 **What it does:** Calculates the percentage of filesystem capacity currently in use.
 
-\</details>
-\</td>
-\<td width="50%" valign="top">
+\</details> \</td> \<td width="50%" valign="top">
 
 **Network Transmit**
 
@@ -644,8 +645,7 @@ Tracks filesystem usage across Kubernetes nodes.
 
 Measures outgoing network traffic in bytes per second.
 
-\<details>
-\<summary>View PromQL Query\</summary>
+\<details> \<summary>View PromQL Query\</summary>
 
 ```promql
 sum by (instance) (
@@ -655,11 +655,7 @@ sum by (instance) (
 
 **What it does:** Calculates outgoing network traffic per node over 5 minutes, excluding loopback and common virtual interfaces.
 
-\</details>
-\</td>
-\</tr>
-\<tr>
-\<td width="50%" valign="top">
+\</details> \</td> \</tr> \<tr> \<td width="50%" valign="top">
 
 **Network Receive**
 
@@ -667,8 +663,7 @@ sum by (instance) (
 
 Measures incoming network traffic in bytes per second.
 
-\<details>
-\<summary>View PromQL Query\</summary>
+\<details> \<summary>View PromQL Query\</summary>
 
 ```promql
 sum by (instance) (
@@ -678,24 +673,21 @@ sum by (instance) (
 
 **What it does:** Calculates incoming network traffic per node over 5 minutes, excluding loopback and common virtual interfaces.
 
-\</details>
-\</td>
-\<td width="50%" valign="top">
+\</details> \</td> \<td width="50%" valign="top">
 
 **PostgreSQL Monitoring**
 
 \<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png" alt="PostgreSQL Monitoring" width="100%"/>
 
-Monitors active database connections and transaction activity for `opsfusion`.
+Monitors database connections and transaction activity for `opsfusion`.
 
-\<details>
-\<summary>Active Database Connections\</summary>
+\<details> \<summary>Active Database Connections\</summary>
 
 ```promql
 pg_stat_database_numbackends{datname="opsfusion"}
 ```
 
-**What it does:** Returns the number of active PostgreSQL backends connected to the database.
+**What it does:** Returns the number of PostgreSQL backends currently connected to the database.
 
 \</details>
 
@@ -843,35 +835,29 @@ Open [http://localhost:9191/alerts](http://localhost:9191/alerts).
 
 ### Alerting Screenshots
 
-\<table>
-\<tr>
-\<td width="50%" valign="top">
+<table>
+<tr>
+<td width="50%" valign="top">
 
-**Slack Notifications**
+<strong>Slack Notifications</strong>
 
-\<img src="./screenshots/m11-slack-alerts.png" alt="Slack Notifications" width="100%"/>
+<img src="./screenshots/m11-slack-alerts.png" alt="Slack Notifications" width="100%"/>
 
-\</td>
-\<td width="50%" valign="top">
+</td>
+<td width="50%" valign="top">
 
-**Prometheus Alerts**
+<strong>Prometheus Alerts</strong>
 
-\<img src="./screenshots/m11-prometheus-alerts.png" alt="Prometheus Alerts" width="100%"/>
+<img src="./screenshots/m11-prometheus-alerts.png" alt="Prometheus Alerts" width="100%"/>
 
-\</td>
-\</tr>
-\</table>
-
+</td>
+</tr>
+</table>
 ---
 
 ## Reference
 
 This project follows the practical milestones in the [One2N SRE Bootcamp Exercises](https://one2n.io/sre-bootcamp/sre-bootcamp-exercises).
-
-## Author
-
-**Sandeep Kulkarni**
-
 
 ## Author
 
