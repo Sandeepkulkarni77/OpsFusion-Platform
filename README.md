@@ -1,337 +1,167 @@
-# OpsFusion-Platform
-OpsFusion Platform is an end-to-end DevOps system that integrates CI/CD, containerization, Kubernetes orchestration, GitOps-based deployments, and observability into a unified automated workflow from development to production.
+<div align="center">
 
-This project follows the One2N SRE Bootcamp Exercises, which take an application from local development to a production-style environment through a series of hands-on milestones.
+# OpsFusion Platform
 
-Reference: https://one2n.io/sre-bootcamp/sre-bootcamp-exercises
+**An end-to-end DevOps system that unifies CI/CD, containerization, Kubernetes orchestration, GitOps deployments and observability into one automated workflow, from development to production.**
+
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat&logo=python&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat&logo=kubernetes&logoColor=white)
+![Helm](https://img.shields.io/badge/Helm-0F1689?style=flat&logo=helm&logoColor=white)
+![Argo CD](https://img.shields.io/badge/Argo%20CD-EF7B4D?style=flat&logo=argo&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=flat&logo=githubactions&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=flat&logo=prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-F46800?style=flat&logo=grafana&logoColor=white)
+
+[Architecture](#architecture) •
+[Project Structure](#project-structure) •
+[Local Development](#local-development) •
+[CI Pipeline](#ci-pipeline) •
+[Vagrant Deployment](#vagrant-deployment) •
+[Kubernetes](#kubernetes) •
+[Helm](#helm-charts) •
+[GitOps](#gitops-with-argo-cd) •
+[Observability](#observability)
+
+</div>
+
+This project follows the [One2N SRE Bootcamp Exercises](https://one2n.io/sre-bootcamp/sre-bootcamp-exercises), taking a Student REST API from local development to a production-style Kubernetes environment through eleven hands-on milestones.
 
 ---
 
-##  Architecture diagram
+## Architecture
+
+<div align="center">
 
 <img width="1551" height="1014" alt="architecture" src="https://github.com/user-attachments/assets/5e2281bd-5853-466b-9195-e021b106e1fb" />
 
+</div>
+
+| Layer | Tools |
+|---|---|
+| Application | Python, Flask, Flask-SQLAlchemy, Flask-Migrate / Alembic |
+| Database | SQLite (plain local run), PostgreSQL 16 (containers and Kubernetes) |
+| Containers | Docker, Docker Compose, Nginx |
+| CI | GitHub Actions (self-hosted runner), Ruff, Docker Buildx, Docker Hub |
+| Orchestration | Kubernetes (3-node Minikube), Helm |
+| GitOps | Argo CD (installed with Kustomize) |
+| Secrets | Vault, External Secrets Operator (ESO) |
+| Observability | Prometheus, Alertmanager, Grafana, Loki, Grafana Alloy, Node Exporter, kube-state-metrics, PostgreSQL Exporter, Blackbox Exporter |
+| Provisioning | Vagrant, VirtualBox, Bash |
+
 ---
 
-# Milestone 1 – REST API
+## Project Structure
 
-The first milestone focuses on building a REST API for managing student records.
+```text
+OpsFusion-Platform/
+├── .github/workflows/ci.yml            # CI pipeline (self-hosted runner)
+├── app/                                # Flask REST API
+│   ├── app.py
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   ├── Makefile
+│   ├── requirements.txt
+│   └── test_*.py                       # Unit tests
+├── migrations/                         # Flask-Migrate / Alembic
+│   └── versions/
+│       └── 714610d08115_create_students_table.py
+├── k8s/                                # Raw manifests (Milestone 7)
+│   ├── namespace.yml
+│   ├── api.yml
+│   ├── database.yml
+│   ├── secretstore.yaml
+│   └── externalsecret.yaml
+├── helm/
+│   ├── opsfusion-api/                  # Chart.yaml, values.yaml, templates/
+│   └── opsfusion-database/             # Chart.yaml, values.yaml, templates/
+├── argocd/                             # Kustomize install + applications.yaml
+├── observability/
+│   ├── namespace.yaml
+│   ├── prometheus/values.yaml          # Scrape config, alert rules, Alertmanager
+│   ├── grafana/values.yaml
+│   ├── postgres-exporter/values.yaml
+│   ├── loki/values.yaml
+│   └── alloy/values.yaml
+├── scripts/provision.sh                # Vagrant VM provisioning
+├── postman/OpsFusion-Milestone5.postman_collection.json
+├── screenshots/                        # Dashboard and alert screenshots
+├── Vagrantfile
+├── docker-compose.yml
+├── Dockerfile
+├── Makefile
+├── .env.example
+├── .gitignore
+└── README.md
+```
 
-## Features
+---
 
-- Flask-based REST API
-- Student CRUD operations
-- Versioned API endpoints using `/api/v1`
-- Health check endpoint
-- SQLite database integration
-- Environment-based configuration
-- Application logging
+## Local Development
 
-## API Endpoints
+*Milestones 1–3: REST API, containerization, PostgreSQL and migrations.*
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/healthcheck` | Check application health |
-| POST | `/api/v1/students` | Create a student |
-| GET | `/api/v1/students` | Get all students |
-| GET | `/api/v1/students/<id>` | Get a student by ID |
-| PUT | `/api/v1/students/<id>` | Update a student |
-| DELETE | `/api/v1/students/<id>` | Delete a student |
+### REST API
 
-## Local Setup
+A Flask REST API for managing student records, with versioned endpoints under `/api/v1`, a health check that queries the database, environment-based configuration and application logging.
 
-### 1. Clone the Repository
+| Method | Endpoint | Description | Success |
+|---|---|---|---|
+| `GET` | `/healthcheck` | Check application health | `200` |
+| `POST` | `/api/v1/students` | Create a student | `201` |
+| `GET` | `/api/v1/students` | List all students | `200` |
+| `GET` | `/api/v1/students/<id>` | Get a student by ID | `200` |
+| `PUT` | `/api/v1/students/<id>` | Update a student | `200` |
+| `DELETE` | `/api/v1/students/<id>` | Delete a student | `204` |
+
+Requesting a student that does not exist returns `404 Not Found`.
+
+| Environment | Base URL |
+|---|---|
+| Local / Docker / Compose | `http://localhost:8000` |
+| Vagrant VM (via Nginx) | `http://localhost:8080` |
+| Kubernetes (via port-forward) | `http://localhost:8080` |
+
+```bash
+curl http://localhost:8000/healthcheck                                   # {"status": "ok"}
+
+curl -X POST http://localhost:8000/api/v1/students \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Sandeep","email":"sandeep@example.com","age":22}'
+
+curl http://localhost:8000/api/v1/students
+curl http://localhost:8000/api/v1/students/1
+curl -X PUT http://localhost:8000/api/v1/students/1 \
+  -H "Content-Type: application/json" -d '{"age":23}'
+curl -X DELETE http://localhost:8000/api/v1/students/1
+```
+
+### Run with Python
 
 ```bash
 git clone https://github.com/Sandeepkulkarni77/OpsFusion-Platform.git
 cd OpsFusion-Platform
-```
-
-### 2. Create a Virtual Environment
-
-```bash
-python3 -m venv venv
-```
-
-Activate the virtual environment:
-
-```bash
-source venv/bin/activate
-```
-
-### 3. Install Dependencies
-
-```bash
+python3 -m venv venv && source venv/bin/activate
 pip install -r app/requirements.txt
+cd app && python app.py            # http://localhost:8000
 ```
 
-### 4. Run the Application
+### Run with Docker
 
-```bash
-cd app
-python app.py
-```
-
-The application will be available at:
-
-```text
-http://localhost:8000
-```
-
-### 5. Verify Application Health
-
-```bash
-curl http://localhost:8000/healthcheck
-```
-
-Expected response:
-
-```json
-{
-  "status": "ok"
-}
-```
-
-## REST API Examples
-
-### Create a Student
-
-```bash
-curl -X POST http://localhost:8000/api/v1/students \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Sandeep","email":"sandeep@example.com","age":22}'
-```
-
-### Get All Students
-
-```bash
-curl http://localhost:8000/api/v1/students
-```
-
-### Get Student by ID
-
-```bash
-curl http://localhost:8000/api/v1/students/1
-```
-
-### Update Student
-
-```bash
-curl -X PUT http://localhost:8000/api/v1/students/1 \
-  -H "Content-Type: application/json" \
-  -d '{"age":23}'
-```
-
-### Delete Student
-
-```bash
-curl -X DELETE http://localhost:8000/api/v1/students/1
-```
-
----
-
-# Milestone 2 – Containerization
-
-The second milestone focuses on containerizing the REST API using Docker.
-
-## What Was Implemented
-
-- Created a Dockerfile for the Flask application
-- Built a Docker image
-- Ran the application inside a Docker container
-- Exposed the application on port `8000`
-- Verified the containerized application
-- Added a Makefile for common Docker operations
-- Added `.gitignore` for local and generated files
-
-## Dockerfile
-
-The application is packaged using a lightweight Python image.
-
-```dockerfile
-FROM python:3.12-slim
-
-WORKDIR /app
-
-COPY app/requirements.txt .
-
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY app/ .
-
-EXPOSE 8000
-
-ENV PORT=8000
-
-CMD ["python", "app.py"]
-```
-
-## Build the Docker Image
-
-Run the following command from the project root:
+The image is built from `python:3.12-slim`, installs `app/requirements.txt`, exposes port `8000` and starts `python app.py`.
 
 ```bash
 docker build -t opsfusion-api:1.0.0 .
-```
-
-## Run the Docker Container
-
-```bash
-docker run -d \
-  --name opsfusion-api \
-  -p 8000:8000 \
-  opsfusion-api:1.0.0
-```
-
-## Verify the Container
-
-Check whether the container is running:
-
-```bash
-docker ps
-```
-
-Test the application:
-
-```bash
-curl http://localhost:8000/healthcheck
-```
-
-Expected response:
-
-```json
-{
-  "status": "ok"
-}
-```
-
-## View Container Logs
-
-```bash
+docker run -d --name opsfusion-api -p 8000:8000 opsfusion-api:1.0.0
 docker logs opsfusion-api
+docker stop opsfusion-api && docker rm opsfusion-api
 ```
 
-## Stop the Container
+Makefile shortcuts: `make build`, `make run`, `make stop`.
 
-```bash
-docker stop opsfusion-api
-```
+### Run with Docker Compose and PostgreSQL
 
-## Remove the Container
-
-```bash
-docker rm opsfusion-api
-```
-
-## Makefile
-
-The project includes a Makefile to simplify commonly used Docker commands.
-
-### Build
-
-```bash
-make build
-```
-
-### Run
-
-```bash
-make run
-```
-
-### Stop and Remove
-
-```bash
-make stop
-```
-
----
-
-# Milestone 3 – PostgreSQL, Docker Compose & Database Migrations
-
-The third milestone focuses on replacing the local SQLite database with PostgreSQL and creating a reproducible local development environment using Docker Compose and Flask-Migrate.
-
-## What Was Implemented
-
-- Replaced SQLite with PostgreSQL for the containerized application
-- Added PostgreSQL 16 as a Docker Compose service
-- Added Docker Compose for running the API and database together
-- Added environment-based database configuration
-- Added Flask-SQLAlchemy PostgreSQL integration
-- Added Flask-Migrate and Alembic for database migrations
-- Created the initial `students` table migration
-- Added migration files to version control
-- Updated the API Dockerfile to include migrations
-- Added Makefile commands for database startup, migrations, API builds and API startup
-- Verified API-to-PostgreSQL connectivity
-- Verified CRUD operations against PostgreSQL
-- Added a one-command workflow to start the database, run migrations and start the API
-
-## Architecture
-
-The application now follows this architecture:
-
-```text
-                    ┌─────────────────────┐
-                    │       Client        │
-                    │       curl          │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │    Flask REST API   │
-                    │    API Container    │
-                    └──────────┬──────────┘
-                               │
-                               │ SQL
-                               ▼
-                    ┌─────────────────────┐
-                    │     PostgreSQL      │
-                    │    DB Container     │
-                    └─────────────────────┘
-```
-
----
-
-## Docker Compose
-
-The application now uses two services:
-
-```text
-API
- │
- └── PostgreSQL
-```
-
-The `docker-compose.yml` defines:
-
-- `db` — PostgreSQL 16 database
-- `api` — Flask REST API
-
-The API connects to PostgreSQL using the `DATABASE_URL` environment variable.
-
-```yaml
-services:
-  db:
-    image: postgres:16
-    env_file:
-      - .env
-
-  api:
-    build:
-      context: .
-      dockerfile: app/Dockerfile
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-```
-
----
-
-## Environment Variables
-
-Database credentials are stored locally in `.env` and are **not committed to Git**.
-
-Example:
+`docker-compose.yml` defines two services: `db` (PostgreSQL 16) and `api` (Flask). The API reads its connection string from `DATABASE_URL`, assembled from variables in a git-ignored `.env` file (`.env.example` is provided):
 
 ```env
 POSTGRES_DB=opsfusion
@@ -339,816 +169,195 @@ POSTGRES_USER=opsfusion
 POSTGRES_PASSWORD=localdevpassword
 ```
 
-The `.env` file is included in `.gitignore`.
-
-Verify that Git ignores the file:
+| Command | Description |
+|---|---|
+| `make db-start` | Start the PostgreSQL container |
+| `make db-migrate` | Apply pending database migrations |
+| `make api-build` | Build the API image |
+| `make api-run` | Start PostgreSQL, run migrations, then start the API |
 
 ```bash
-git check-ignore -v .env
+make api-run
+docker compose ps                  # opsfusion-platform-api-1 and opsfusion-platform-db-1 running
+curl http://localhost:8000/healthcheck
 ```
 
-The password is therefore not stored directly in `docker-compose.yml` or committed to the repository.
+### Database Migrations
 
----
-
-# Database Migrations
-
-Flask-Migrate and Alembic are used to manage database schema changes.
-
-## Initialize Migrations
+[Flask-Migrate](https://flask-migrate.readthedocs.io/) and Alembic manage the schema. Migration files live in `migrations/` and are committed to Git so every environment reproduces the same schema.
 
 ```bash
-flask --app app.app db init
-```
-
-## Create a Migration
-
-```bash
+flask --app app.app db init                           # one-time setup
 flask --app app.app db migrate -m "create students table"
-```
-
-## Apply Migrations
-
-```bash
 flask --app app.app db upgrade
 ```
 
-The initial migration creates the `students` table.
+Workflow: modify the SQLAlchemy model → `db migrate` → review the generated migration → `db upgrade`.
 
-Migration files are stored under:
+---
+
+## CI Pipeline
+
+*Milestone 4, extended by Milestone 9: GitHub Actions on a self-hosted runner.*
+
+The workflow in `.github/workflows/ci.yml` runs on a self-hosted Ubuntu x64 runner (`runs-on: self-hosted`). It triggers on pushes to `main` that touch `app/**`, and can also be started manually with `workflow_dispatch`.
 
 ```text
-migrations/
-├── README
-├── alembic.ini
-├── env.py
-├── script.py.mako
-└── versions/
-    └── 714610d08115_create_students_table.py
+git push → Checkout → Build → Test → Lint → Docker Buildx → Docker Hub login
+        → Build & push image (tagged with the Git commit SHA)
+        → Update image tag in helm/opsfusion-api/values.yaml and push to GitHub
+        → Argo CD detects the change and deploys it
 ```
 
----
-
-# Makefile Commands
-
-The Makefile was extended to simplify the development workflow.
-
-## Start PostgreSQL
-
-```bash
-make db-start
-```
-
-This starts the PostgreSQL container.
-
-## Run Database Migrations
-
-```bash
-make db-migrate
-```
-
-This runs the pending migrations against PostgreSQL.
-
-## Build the API Image
-
-```bash
-make api-build
-```
-
-This builds the Flask API Docker image.
-
-## Start the Complete Application
-
-```bash
-make api-run
-```
-
-The `api-run` target performs the following steps:
-
-```text
-Start PostgreSQL
-      ↓
-Run database migrations
-      ↓
-Start API
-```
-
-This provides a single command to start the complete local environment.
-
----
-
-# Verify the Environment
-
-## Check Running Containers
-
-```bash
-docker compose ps
-```
-
-Expected services:
-
-```text
-opsfusion-platform-api-1
-opsfusion-platform-db-1
-```
-
-Both containers should show a running status.
-
----
-
-# Verify API Health
-
-```bash
-curl http://localhost:8000/healthcheck
-```
-
-Expected response:
-
-```json
-{
-  "status": "ok"
-}
-```
-
-The health check executes a database query to verify that the API can communicate with PostgreSQL.
-
----
-
-# Test Student Creation
-
-Create a student:
-
-```bash
-curl -X POST http://localhost:8000/api/v1/students \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Sandeep","email":"sandeep@example.com","age":22}'
-```
-
-Expected response:
-
-```json
-{
-  "age": 22,
-  "email": "sandeep@example.com",
-  "id": 1,
-  "name": "Sandeep"
-}
-```
-
----
-
-# Verify Data
-
-Retrieve all students:
-
-```bash
-curl http://localhost:8000/api/v1/students
-```
-
-Example response:
-
-```json
-[
-  {
-    "age": 22,
-    "email": "sandeep@example.com",
-    "id": 1,
-    "name": "Sandeep"
-  }
-]
-```
-
-This confirms that the API can successfully write to and read from PostgreSQL.
-
----
-
-# Database Migration Workflow
-
-When the database schema changes, the workflow is:
-
-```text
-Modify SQLAlchemy Model
-          ↓
-flask db migrate
-          ↓
-Migration File Created
-          ↓
-Review Migration
-          ↓
-flask db upgrade
-          ↓
-Database Schema Updated
-```
-
-Migration files are committed to Git so that other developers and environments can reproduce the same database schema.
-
----
-
-# Current Project Structure
-
-```text
-OpsFusion-Platform/
-│
-├── app/
-│   ├── app.py
-│   ├── Dockerfile
-│   ├── .dockerignore
-│   ├── Makefile
-│   └── requirements.txt
-│
-├── migrations/
-│   ├── README
-│   ├── alembic.ini
-│   ├── env.py
-│   ├── script.py.mako
-│   └── versions/
-│       └── 714610d08115_create_students_table.py
-│
-├── docker-compose.yml
-├── Dockerfile
-├── Makefile
-├── .gitignore
-└── README.md
-```
-
----
-
-# Development Workflow
-
-The current recommended workflow is:
-
-```bash
-# Start the database, run migrations and start the API
-make api-run
-```
-
-Verify the environment:
-
-```bash
-docker compose ps
-```
-
-Check API health:
-
-```bash
-curl http://localhost:8000/healthcheck
-```
-
-Test the API:
-
-```bash
-curl http://localhost:8000/api/v1/students
-```
-
----
-
-# Milestone 4 — CI Pipeline with GitHub Actions
-
-The fourth milestone focuses on implementing a CI pipeline using GitHub Actions and a self-hosted GitHub Actions runner.
-
-The pipeline automatically validates the application, runs tests and linting, builds the Docker image, and publishes the image to Docker Hub.
-
-## What Was Implemented
-
-- GitHub Actions CI workflow
-- Self-hosted GitHub Actions runner
-- API build stage
-- Automated unit testing
-- Automated code linting using Ruff
-- Docker Buildx
-- Secure Docker Hub authentication using GitHub Secrets
-- Docker image build and push
-- Path-based CI triggering
-- Manual workflow triggering
-- Versioned Docker image publishing
-
----
-
-## CI Pipeline Flow
-
-```text
-Developer
-    │
-    │ git push
-    ▼
-GitHub Repository
-    │
-    ▼
-GitHub Actions
-    │
-    ├── Checkout Code
-    │
-    ├── Build API
-    │
-    ├── Run Tests
-    │
-    ├── Run Lint
-    │
-    ├── Setup Docker Buildx
-    │
-    ├── Login to Docker Hub
-    │
-    ├── Build Docker Image
-    │
-    └── Push Docker Image
-              │
-              ▼
-          Docker Hub
-```
-
----
-
-## GitHub Actions Workflow
-
-The CI workflow is defined in:
-
-```text
-.github/workflows/ci.yml
-```
-
-The pipeline runs on a self-hosted GitHub Actions runner:
-
-```yaml
-runs-on: self-hosted
-```
-
----
-
-## Pipeline Stages
-
-### 1. Checkout Code
-
-The workflow checks out the repository source code using:
-
-```yaml
-- name: Checkout Code
-  uses: actions/checkout@v4
-```
-
----
-
-### 2. Build API
-
-The API build stage uses the Makefile:
-
-```bash
-make build
-```
-
-This installs the application dependencies required for testing and validation.
-
----
-
-### 3. Run Tests
-
-Unit tests are executed using:
-
-```bash
-make test
-```
-
-The test target runs the Python unit test suite:
-
-```bash
-python3 -m unittest discover -s app -p "test_*.py"
-```
-
----
-
-### 4. Run Lint
-
-Ruff is used for Python code linting:
-
-```bash
-make lint
-```
-
-The linting stage validates the application source code before the Docker image is built.
-
----
-
-### 5. Setup Docker Buildx
-
-Docker Buildx is configured using:
-
-```yaml
-- name: Set up Docker Buildx
-  uses: docker/setup-buildx-action@v3
-```
-
-Buildx provides the Docker build functionality used by the CI pipeline.
-
----
-
-### 6. Docker Hub Authentication
-
-Docker Hub credentials are stored securely as GitHub repository secrets:
-
-```text
-DOCKERHUB_USERNAME
-DOCKERHUB_TOKEN
-```
-
-The credentials are never hardcoded in the workflow.
-
-```yaml
-- name: Login to Docker Hub
-  uses: docker/login-action@v3
-  with:
-    username: ${{ secrets.DOCKERHUB_USERNAME }}
-    password: ${{ secrets.DOCKERHUB_TOKEN }}
-```
-
----
-
-### 7. Build and Push Docker Image
-
-The Docker image is built and pushed using:
-
-```yaml
-- name: Build and Push Image
-  uses: docker/build-push-action@v6
-  with:
-    context: .
-    file: app/Dockerfile
-    push: true
-    tags: Sandeepkulkarni77/opsfusion-api:1.0.0
-```
-
-The image is published to Docker Hub using a semantic version tag:
-
-```text
-Sandeepkulkarni77/opsfusion-api:1.0.0
-```
-
----
-
-## CI Trigger Conditions
-
-The pipeline automatically runs when changes are pushed to the `main` branch and the changes are inside the application directory:
-
-```yaml
-on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'app/**'
-```
-
-This prevents unrelated changes outside the application directory from automatically triggering CI.
-
-The workflow also supports manual execution:
-
-```yaml
-workflow_dispatch:
-```
-
-This allows the developer to manually trigger the CI pipeline from GitHub Actions whenever required.
-
----
-
-## Self-Hosted GitHub Actions Runner
-
-The CI pipeline runs on a self-hosted GitHub Actions runner configured on an Ubuntu machine.
-
-```text
-Runner Type : Self-hosted
-Operating System : Ubuntu
-Architecture : x64
-```
-
-The runner is registered with the GitHub repository and executes the CI workflow locally instead of using GitHub-hosted infrastructure.
-
----
-
-## CI Pipeline Result
-
-The complete CI pipeline successfully completed all required stages:
-
-```text
-┌─────────────────────────────┬──────────┐
-│ CI Stage                    │ Status   │
-├─────────────────────────────┼──────────┤
-│ Checkout Code               │ ✔ PASSED │
-│ Build API                   │ ✔ PASSED │
-│ Run Tests                   │ ✔ PASSED │
-│ Run Lint                    │ ✔ PASSED │
-│ Setup Docker Buildx         │ ✔ PASSED │
-│ Docker Login                │ ✔ PASSED │
-│ Docker Build                │ ✔ PASSED │
-│ Docker Push                 │ ✔ PASSED │
-└─────────────────────────────┴──────────┘
-```
-## CI Pipeline Execution 
+| Stage | Details |
+|---|---|
+| Build | `make build` installs application dependencies |
+| Test | `make test` → `python3 -m unittest discover -s app -p "test_*.py"` |
+| Lint | `make lint` runs Ruff |
+| Image | `docker/build-push-action@v6` with `file: app/Dockerfile`, pushed to Docker Hub |
+| Auth | `docker/login-action@v3` using the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (never hardcoded) |
+
+<div align="center">
+
+<h3>CI Pipeline Execution</h3>
 
 <img width="1528" height="817" alt="image" src="https://github.com/user-attachments/assets/a627d32b-6ed7-41b4-863e-4fdf610cd42f" />
 
+</div>
+
 ---
 
-**Milestone 4 outcome.**
+## Vagrant Deployment
 
-The project now has an automated CI pipeline that:
+*Milestone 5: deploy the API and its dependencies on a VM treated as bare metal.*
 
-```text
-Code Change
-    ↓
-GitHub Actions
-    ↓
-Build
-    ↓
-Test
-    ↓
-Lint
-    ↓
-Docker Build
-    ↓
-Docker Hub
-```
+A Bash script (`scripts/provision.sh`) provisions an Ubuntu VM (`bento/ubuntu-22.04`) with Docker, the Docker Compose plugin and Make. Docker Compose then runs PostgreSQL (persistent volume), two API instances (`api1`, `api2`) and Nginx, which round-robins requests between them. A Makefile wraps deployment, status, logs and cleanup.
 
-The pipeline runs on a self-hosted GitHub Actions runner and securely publishes the versioned Docker image to Docker Hub.
+<div align="center">
 
-## Milestone 5: Deploy REST API and Dependent Services on Bare Metal
-
-### Overview
-
-This milestone extends OpsFusion-Platform with a multi-container deployment, Nginx load balancing, and Vagrant-based VM provisioning. The Vagrant VM is treated as the production environment: a Bash script provisions it, and Docker Compose and a Makefile deploy the stack.
-
-### Architecture
-
-- **Vagrant:** Provisions an Ubuntu VM.
-- **Bash provisioning script:** Installs Docker, the Docker Compose plugin, and Make.
-- **PostgreSQL:** Stores student records in a persistent Docker volume.
-- **API 1 and API 2:** Run two instances of the Flask REST API.
-- **Nginx:** Distributes incoming requests across both API instances.
-- **Docker Compose:** Manages the application and its dependent services.
-- **Makefile:** Provides deployment, status, logging, and cleanup commands.
-- **Postman:** Tests API endpoints and validates HTTP status codes.
-
-#### Deployment Architecture
+<h3>Deployment Architecture</h3>
 
 <img width="607" height="455" alt="image" src="https://github.com/user-attachments/assets/e866acef-e591-467b-8393-b0316e62905b" />
 
-### Prerequisites
+</div>
 
-On the host machine:
-- VirtualBox and Vagrant
-- Host port 8080 free (Vagrant will refuse to start the VM if something else is using it)
-- About 2 GB of free RAM for the VM
-- Postman, or Node.js to run the collection with newman
+**Prerequisites:** VirtualBox, Vagrant, host port `8080` free, about 2 GB of free RAM, and Postman (or Node.js for `newman`). Tested with VirtualBox 7.2.6, Vagrant 2.4.9, Docker 29.9.3, Docker Compose v5.7.0 and GNU Make 4.3.
 
- Tested with VirtualBox 7.2.6, Vagrant 2.4.9, and the bento/ubuntu-22.04 box. The VM runs Docker 29.9.3, Docker Compose v5.7.0, and GNU Make 4.3.
-
-### Deployment
-
-### 1. Create the environment file
-
-Run on the **host**, from the **project root**:
+### Deploy
 
 ```bash
+# On the host, from the project root: set POSTGRES_PASSWORD before booting the VM,
+# because the project folder is copied into the VM at boot.
 cp .env.example .env
-```
+vagrant up                         # first run downloads the box and provisions the VM
 
-Then edit `.env` and set **`POSTGRES_PASSWORD`**. This must be done **before `vagrant up`**, because the project folder is copied into the VM when it boots. `.env` is **git-ignored** and never committed.
-
-### 2. Start and provision the virtual machine
-
-```bash
-vagrant up
-```
-
-The first run downloads the box image and runs `scripts/provision.sh`, so it takes **several minutes**.
-
-### 3. Connect to the VM and deploy
-
-```bash
 vagrant ssh
 cd /vagrant
-make deploy
+make deploy                        # PostgreSQL → health check → migrations → api1, api2, nginx
 ```
 
-`make deploy` starts **PostgreSQL**, waits for its **health check** to pass, applies the **database migrations**, then builds and starts **`api1`**, **`api2`**, and **`nginx`**.
+> The project is synced into the VM with one-way rsync. After editing files on the host, run `vagrant rsync` before deploying again.
 
-> **Note:** The project is copied into the VM with **one-way rsync**. If you edit files on the host, run `vagrant rsync` (on the host) before deploying again.
+### Verify
 
-## Verification
-
-Run these **inside the VM**.
-
-### Check the containers
-
-Check that **PostgreSQL is healthy** and that **`api1`**, **`api2`**, and **`nginx`** are running:
+Run inside the VM:
 
 ```bash
-make status        # same as: docker compose ps
-```
+make status                        # same as: docker compose ps
+curl -i http://localhost:8080/healthcheck          # HTTP 200 OK
 
-### Test the health endpoint
-
-```bash
-curl -i http://localhost:8080/healthcheck
-```
-
-**Expected:** `HTTP 200 OK` with a JSON response indicating the service is healthy.
-
-### Verify load balancing
-
-Send several requests, then look at which API container handled each one:
-
-```bash
+# Load balancing: the upstream address in the Nginx log should alternate between two containers
 for i in 1 2 3 4; do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/healthcheck; done
 docker compose logs --tail 8 nginx
-```
-
-**Expected:** four `200` responses, and Nginx log lines whose **`upstream=`** address **alternates between two different containers**:
-
-```
-nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.3:8000 status=200
-nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.4:8000 status=200
-nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.3:8000 status=200
-nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.4:8000 status=200
-```
-
-The exact IPs on your machine will differ; what matters is that **two addresses alternate**. The `10.0.2.2` client address appears when requests come from the host machine through the Vagrant port forward.
-
-### Application logs
-
-```bash
 docker compose logs api1 api2
 ```
 
-### API Endpoints
+```text
+nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.3:8000 status=200
+nginx-1  | 10.0.2.2 - GET /healthcheck HTTP/1.1 upstream=172.18.0.4:8000 status=200
+```
 
-The REST API is exposed through Nginx on port `8080`.
+IPs will differ on your machine; what matters is that two addresses alternate. Because Vagrant forwards host port `8080` into the VM, the same base URL also works from the host.
 
-**Base URL:** `http://localhost:8080`
+**Postman:** import `postman/OpsFusion-Milestone5.postman_collection.json`, set the base URL to `http://localhost:8080` and run the requests in order. The collection covers health check, create, list, get, update, delete and not-found handling, with assertions on status codes and selected response fields.
 
-| Method | Endpoint | Expected Status |
-|---|---|---|
-| GET | `/healthcheck` | 200 OK |
-| POST | `/api/v1/students` | 201 Created |
-| GET | `/api/v1/students` | 200 OK |
-| GET | `/api/v1/students/{id}` | 200 OK |
-| PUT | `/api/v1/students/{id}` | 200 OK |
-| DELETE | `/api/v1/students/{id}` | 204 No Content |
-| GET | `/api/v1/students/999999` | 404 Not Found |
-
-Successful deletion returns `204 No Content`, while requesting a student that does not exist returns `404 Not Found`. Invalid requests may return other appropriate error codes.
-
-When testing from the **host machine**, use the same base URL because Vagrant forwards host port `8080` to port `8080` inside the VM.
-
-### Nginx Load Balancing
-
-Nginx acts as a reverse proxy and distributes incoming requests across two API containers using its default round-robin load-balancing behavior:
-
-- `api1:8000`
-- `api2:8000`
-
-The API containers communicate with PostgreSQL over the Docker Compose network. Nginx access logs can be used to verify which upstream handled each request.
-
-### Postman Testing
-
-From Postman on the host machine, import:
-
-`postman/OpsFusion-Milestone5.postman_collection.json`
-
-Set the collection's base URL to `http://localhost:8080` if needed, then run the requests in order. The collection tests the health check, student creation, listing, retrieval, update, deletion, and not-found handling. Automated assertions validate expected status codes and selected response fields.
-
-### Troubleshooting
+<details>
+<summary><b>Troubleshooting</b></summary>
 
 | Problem | Fix |
-| ------- | --- |
-| `vagrant up` says "Machine already provisioned" but `docker` is not found in the VM | Run `vagrant provision` on the host. |
-| `make deploy` fails because `.env` is missing or a variable is not set | Create `.env` on the host (step 1), run `vagrant rsync`, then deploy again. |
-| `vagrant up` fails because port 8080 is in use | Free the port (for example, `docker compose down` for any earlier local stack), then run `vagrant up` again. |
-| Changes made on the host are not visible in the VM | Run `vagrant rsync` on the host. |
-| VirtualBox cannot load its kernel module (`Key was rejected by service`) | Secure Boot is blocking the unsigned module. Enroll the module signing key with `mokutil --import` and reboot, or disable Secure Boot module validation. |
+|---|---|
+| `vagrant up` says "Machine already provisioned" but `docker` is missing in the VM | Run `vagrant provision` on the host |
+| `make deploy` fails because `.env` is missing or a variable is unset | Create `.env` on the host, run `vagrant rsync`, deploy again |
+| `vagrant up` fails because port 8080 is in use | Free the port (e.g. `docker compose down` for an earlier local stack) and retry |
+| Host changes are not visible in the VM | Run `vagrant rsync` on the host |
+| VirtualBox cannot load its kernel module (`Key was rejected by service`) | Secure Boot is blocking the unsigned module: enroll the signing key with `mokutil --import` and reboot, or disable Secure Boot module validation |
 
-### Cleanup
+</details>
 
-**1. Stop the application containers — inside the VM:**
+<details>
+<summary><b>Cleanup</b></summary>
 
 ```bash
-make stop
+make stop                          # inside the VM: docker compose down, keeps the PostgreSQL volume
 exit
-```
-make stop runs docker compose down, which removes the containers and network but keeps the PostgreSQL data volume. The exit command returns you to the host machine.
-
-**2. Halt the virtual machine — on the host machine:**
-
-```bash
-vagrant halt
+vagrant halt                       # on the host: stop the VM
 ```
 
-To delete the database data as well, run docker compose down -v inside the VM instead of make stop. To remove the VM entirely, run `vagrant destroy` on the host machine. This removes the virtual machine but does not delete the project files in your repository.
+Run `docker compose down -v` inside the VM instead of `make stop` to also delete the database data. Run `vagrant destroy` on the host to remove the VM; your repository files are not affected.
 
-## Milestone 6 – Setup Kubernetes Cluster
+</details>
 
-### Overview
+---
 
-The objective of this milestone was to set up a three-node Kubernetes cluster using Minikube. The cluster will be used as the production-like environment for deploying the application, database, and dependent services in upcoming milestones.
+## Kubernetes
 
-### Cluster Setup
+*Milestones 6–7: a three-node Minikube cluster hosting the API, PostgreSQL and Vault-managed secrets.*
 
-A three-node Minikube cluster was created using the Docker driver:
+### Cluster
 
 ```bash
 minikube start --nodes=3 --driver=docker
-```
 
-The cluster was verified using:
-
-```bash
-kubectl get nodes
-```
-
-### Node Configuration
-
-Each node was assigned a label based on its intended workload:
-
-| Node | Purpose | Label |
-|---|---|---|
-| `minikube` | Application workloads | `type=application` |
-| `minikube-m02` | Database workloads | `type=database` |
-| `minikube-m03` | Dependent services | `type=dependent_services` |
-
-The labels were added using:
-
-```bash
-kubectl label node minikube type=application
+kubectl label node minikube     type=application
 kubectl label node minikube-m02 type=database
 kubectl label node minikube-m03 type=dependent_services
-```
 
-The final configuration was verified with:
-
-```bash
 kubectl get nodes --show-labels
 ```
 
-
-## Milestone 7 — Deploy OpsFusion-Platform on Kubernetes
-
-This milestone moves the Flask Student REST API and PostgreSQL from Docker Compose to a three-node Minikube cluster. The deployment uses Kubernetes manifests, node placement, persistent storage, database migration init containers, and Vault with External Secrets Operator (ESO) for database credentials.
-
-### Architecture
+| Node | Label | Workloads |
+|---|---|---|
+| `minikube` | `type=application` | Student API |
+| `minikube-m02` | `type=database` | PostgreSQL |
+| `minikube-m03` | `type=dependent_services` | Vault, Argo CD, observability stack and other supporting services |
 
 ```text
 Client / Postman
       |
-Kubernetes Service (student-api:80)
+Service student-api:80
       |
-Student API Deployment (2 replicas; application node)
-      |  init: wait for PostgreSQL → run Flask migrations
+Student API Deployment (2 replicas, application node)
+      |  init containers: wait for PostgreSQL → run Flask migrations
       |
-PostgreSQL Service → PostgreSQL StatefulSet + PVC (database node)
+Service → PostgreSQL StatefulSet + PVC (database node)
 
-Vault (vault namespace) → ESO (external-secrets namespace)
-                       → SecretStore / ExternalSecret
-                       → database-credentials Kubernetes Secret
+Vault (vault ns) → ESO (external-secrets ns) → SecretStore / ExternalSecret
+                 → database-credentials Secret (student-api ns)
 ```
 
-### Node placement
+### Manifests (`k8s/`)
 
-| Node | Label | Workload |
-|---|---|---|
-| `minikube` | `type=application` | Student API |
-| `minikube-m02` | `type=database` | PostgreSQL |
-| `minikube-m03` | `type=dependent_services` | Vault and supporting services |
-
-### Kubernetes manifests
-
-All Milestone 7 manifests are in `k8s/`.
-
-| File | Resources / purpose |
+| File | Resources |
 |---|---|
 | `namespace.yml` | `student-api` namespace and `ops-fusion` ServiceAccount |
-| `api.yml` | API ConfigMap, Deployment, and Service; migration and database-wait init containers |
-| `database.yml` | PostgreSQL ConfigMap, headless Service, StatefulSet, and persistent storage |
-| `secretstore.yaml` | ESO SecretStore configured to use Vault |
+| `api.yml` | API ConfigMap, Deployment and Service, with database-wait and migration init containers |
+| `database.yml` | PostgreSQL ConfigMap, headless Service, StatefulSet and persistent storage |
+| `secretstore.yaml` | ESO SecretStore pointing at Vault |
 | `externalsecret.yaml` | Syncs database credentials from Vault into a Kubernetes Secret |
 
-### Prerequisites
+**Prerequisites:** the labeled cluster above; `kubectl`, Docker and Minikube; Vault and ESO installed and configured in their own namespaces; Vault KV v2 path `secret/student-api/database` holding `POSTGRES_USER` and `POSTGRES_PASSWORD`; and the API image `opsfusion-api:milestone7` available to Minikube (`minikube image load opsfusion-api:milestone7`). Never commit `.env` files, Vault tokens or credentials.
 
-- Three-node Minikube cluster with the node labels shown above
-- `kubectl`, Docker, and Minikube
-- Vault and External Secrets Operator installed and configured in their own namespaces
-- Vault KV v2 path `secret/student-api/database` containing `POSTGRES_USER` and `POSTGRES_PASSWORD`
-- A locally built API image available to Minikube, tagged `opsfusion-api:milestone7`
-
-> Do not commit `.env` files, Vault tokens, or credentials.
-
-### Deploy
-
-Run these commands from the repository root. Ensure the cluster is running and Vault/ESO are ready before applying the application resources.
-
-Load the locally built image into Minikube, if it is not already available:
-
-```bash
-minikube image load opsfusion-api:milestone7
-```
-
-Apply resources in dependency order:
+### Deploy and Verify
 
 ```bash
 kubectl apply -f k8s/namespace.yml
@@ -1156,994 +365,337 @@ kubectl apply -f k8s/secretstore.yaml
 kubectl apply -f k8s/externalsecret.yaml
 kubectl apply -f k8s/database.yml
 kubectl apply -f k8s/api.yml
-```
 
-Wait for the ExternalSecret to sync and the workloads to become ready:
-
-```bash
 kubectl get secretstore,externalsecret -n student-api
 kubectl get pods,svc,pvc -n student-api -o wide
 kubectl rollout status statefulset/postgres -n student-api
 kubectl rollout status deployment/student-api -n student-api
-```
 
-### Verify the API
-
-Forward the Service port in one terminal:
-
-```bash
 kubectl port-forward -n student-api svc/student-api 8080:80
-```
-
-In another terminal, run:
-
-```bash
-curl -i http://localhost:8080/healthcheck
+curl -i http://localhost:8080/healthcheck           # in a second terminal
 curl -i http://localhost:8080/api/v1/students
 ```
 
-The health check and list endpoint should return HTTP `200`.
+Use the existing Postman collection to exercise the remaining CRUD endpoints.
 
-The Student API also supports:
-
-| Method | Endpoint | Expected success status |
-|---|---|---|
-| `POST` | `/api/v1/students` | `201` |
-| `GET` | `/api/v1/students` | `200` |
-| `GET` | `/api/v1/students/{id}` | `200` |
-| `PUT` | `/api/v1/students/{id}` | `200` |
-| `DELETE` | `/api/v1/students/{id}` | `204` |
-
-Use the existing Postman collection to exercise the CRUD endpoints.
-
-### Troubleshooting
-
-Inspect a pod:
+<details>
+<summary><b>Troubleshooting and cleanup</b></summary>
 
 ```bash
 kubectl describe pod -n student-api <pod-name>
-```
-
-Check init-container logs:
-
-```bash
-kubectl logs -n student-api <pod-name> -c database-migrations
 kubectl logs -n student-api <pod-name> -c wait-for-database
-```
-
-Inspect the ExternalSecret:
-
-```bash
+kubectl logs -n student-api <pod-name> -c database-migrations
 kubectl describe externalsecret database-credentials -n student-api
 ```
 
-Check that Vault is reachable, the SecretStore is `Ready`, and the ExternalSecret has synced before troubleshooting database credentials. If a pod is pending, verify node labels and available resources.
-
-### Cleanup
+Confirm Vault is reachable, the SecretStore is `Ready` and the ExternalSecret has synced before debugging credentials. For a pending pod, check node labels and available resources.
 
 ```bash
-kubectl delete -f k8s/api.yml
-kubectl delete -f k8s/database.yml
-kubectl delete -f k8s/externalsecret.yaml
-kubectl delete -f k8s/secretstore.yaml
-kubectl delete -f k8s/namespace.yml
+kubectl delete -f k8s/api.yml -f k8s/database.yml -f k8s/externalsecret.yaml \
+               -f k8s/secretstore.yaml -f k8s/namespace.yml
 ```
 
-> Deleting the database PVC may delete its data. Keep or remove persistent data deliberately; do not delete the namespace if you need to retain it.
+Deleting the database PVC may delete its data. Do not delete the namespace if you need to retain it.
 
-# Milestone 8 – Helm Charts
+</details>
 
-## Overview
+---
 
-This milestone introduces Helm charts to deploy and manage the OpsFusion-Platform application and its PostgreSQL database on Kubernetes.
+## Helm Charts
 
-Two Helm charts are maintained independently:
+*Milestone 8: the API and database are packaged as two independent Helm releases.*
 
-- **opsfusion-database** – Deploys PostgreSQL using a StatefulSet, headless Service, ConfigMap, and persistent storage.
-- **opsfusion-api** – Deploys the Flask REST API using a Deployment, Service, and ConfigMap.
+| Chart | Resources |
+|---|---|
+| `opsfusion-database` | PostgreSQL StatefulSet with a 2 Gi PVC, headless Service `postgres-headless`, ConfigMap |
+| `opsfusion-api` | Deployment with 2 replicas, ClusterIP Service `student-api` (port 80 → container port 8000), ConfigMap, and init containers that wait for PostgreSQL and run migrations |
 
-Helm simplifies application deployment, configuration management, upgrades, and rollbacks.
+Credentials come from the `database-credentials` Secret synced by Vault and ESO (Milestone 7), so the Vault/ESO resources in `k8s/` remain in place.
 
-## Helm Chart Structure
-
-```text
-helm/
-├── opsfusion-api/
-│   ├── templates/
-│   ├── Chart.yaml
-│   └── values.yaml
-│
-└── opsfusion-database/
-    ├── templates/
-    ├── Chart.yaml
-    └── values.yaml
-```
-
-## Deployment Architecture
-
-The deployment consists of:
-
-- PostgreSQL running as a StatefulSet with a 2 Gi persistent volume claim.
-- A headless Service named `postgres-headless` for database connectivity.
-- Two Flask API replicas managed by a Kubernetes Deployment.
-- A ClusterIP Service named `student-api` exposing the API on port 80 and forwarding traffic to container port 8000.
-- Vault and External Secrets Operator managing database credentials through the `database-credentials` Kubernetes Secret.
-- Init containers that wait for PostgreSQL and execute database migrations before starting the application.
-
-## Prerequisites
-
-Before deploying the Helm charts, ensure the following components are available:
-
-- A running Kubernetes cluster.
-- Helm installed and configured.
-- Vault and External Secrets Operator configured as part of Milestone 7.
-- The `database-credentials` Secret synchronized in the `student-api` namespace.
-- Kubernetes nodes labeled for application and database workloads.
-
-Verify the node labels:
-
-```bash
-kubectl get nodes -L type
-```
-
-Verify the database credentials Secret:
-
-```bash
-kubectl get secret database-credentials -n student-api
-```
-
-## Build the Application Image
-
-The API chart uses the image `opsfusion-api:milestone7` with the `IfNotPresent` pull policy.
-
-For Minikube, build the image directly into the cluster:
+**Prerequisites:** a running cluster, Helm, the synced `database-credentials` Secret (`kubectl get secret database-credentials -n student-api`), and labeled nodes (`kubectl get nodes -L type`). The API chart uses `opsfusion-api:milestone7` with `IfNotPresent`; build it into Minikube with:
 
 ```bash
 minikube image build -t opsfusion-api:milestone7 .
 ```
 
-## Deploy Using Helm
+### Deploy
 
-Deploy the database chart first, followed by the API chart.
-
-### 1. Deploy PostgreSQL
+Deploy the database first, then the API:
 
 ```bash
 helm upgrade --install opsfusion-database ./helm/opsfusion-database \
-  --namespace student-api \
-  --create-namespace
-```
-
-Verify the PostgreSQL StatefulSet:
-
-```bash
+  --namespace student-api --create-namespace
 kubectl rollout status statefulset/postgres -n student-api
-kubectl get pods -n student-api
-kubectl get pvc -n student-api
-```
 
-### 2. Deploy the REST API
-
-Once PostgreSQL is running, deploy the API chart:
-
-```bash
-helm upgrade --install opsfusion-api ./helm/opsfusion-api \
-  --namespace student-api
-```
-
-Verify the API Deployment:
-
-```bash
+helm upgrade --install opsfusion-api ./helm/opsfusion-api --namespace student-api
 kubectl rollout status deployment/student-api -n student-api
 ```
 
-## Verify the Deployment
-
-Check the Helm releases:
+Expected state: PostgreSQL `1/1 Running`, two Student API pods `1/1 Running`, PVC `Bound`.
 
 ```bash
 helm list -n student-api
-```
-
-Check the Kubernetes resources:
-
-```bash
 kubectl get pods,deploy,svc,pvc -n student-api
-```
-
-The expected application state is:
-
-- PostgreSQL: 1/1 Running.
-- Student API: 2 replicas, each 1/1 Running.
-- PostgreSQL PVC: Bound.
-
-### Test the API Health Endpoint
-
-Forward the Kubernetes Service to the local machine:
-
-```bash
 kubectl port-forward svc/student-api 8080:80 -n student-api
+curl http://127.0.0.1:8080/healthcheck             # {"status": "ok"}
 ```
 
-In another terminal, execute:
+### Upgrade, Rollback and Debugging
 
 ```bash
-curl http://127.0.0.1:8080/healthcheck
-```
-
-Expected response:
-
-```json
-{
-  "status": "ok"
-}
-```
-
-## Helm Upgrade
-
-Helm allows changes to chart configuration and templates to be applied without manually recreating Kubernetes resources.
-
-Upgrade the database chart:
-
-```bash
-helm upgrade opsfusion-database ./helm/opsfusion-database \
-  --namespace student-api
-```
-
-Upgrade the API chart:
-
-```bash
-helm upgrade opsfusion-api ./helm/opsfusion-api \
-  --namespace student-api
-```
-
-## Helm Release Management
-
-List deployed releases:
-
-```bash
-helm list -n student-api
-```
-
-Inspect a release:
-
-```bash
+helm upgrade opsfusion-api ./helm/opsfusion-api --namespace student-api
 helm status opsfusion-api -n student-api
-```
-
-View release history:
-
-```bash
 helm history opsfusion-api -n student-api
-```
-
-Rollback to a previous revision:
-
-```bash
 helm rollback opsfusion-api <REVISION> -n student-api
-```
 
-## Troubleshooting
-
-Inspect pod status:
-
-```bash
-kubectl get pods -n student-api
-```
-
-Describe a pod:
-
-```bash
-kubectl describe pod <POD_NAME> -n student-api
-```
-
-Inspect application logs:
-
-```bash
+helm lint ./helm/opsfusion-api ./helm/opsfusion-database
+helm template opsfusion-api ./helm/opsfusion-api
 kubectl logs <POD_NAME> -n student-api -c api
-```
-
-Inspect PostgreSQL logs:
-
-```bash
 kubectl logs postgres-0 -n student-api
 ```
 
-Validate Helm chart configuration:
+---
 
-```bash
-helm lint ./helm/opsfusion-database
-helm lint ./helm/opsfusion-api
-```
+## GitOps with Argo CD
 
-Render chart templates locally:
+*Milestone 9: pull-based continuous deployment.*
 
-```bash
-helm template opsfusion-database ./helm/opsfusion-database
-helm template opsfusion-api ./helm/opsfusion-api
-```
+GitHub Actions builds and publishes versioned images, GitHub remains the single source of truth for the desired state, and Argo CD continuously reconciles the cluster with the Helm charts in the repository. CI never deploys to Kubernetes directly.
 
-## Outcome
+### Install
 
-Successfully migrated the Kubernetes application and database deployment to Helm charts.
-
-The application is managed through two independent Helm releases, making deployments, upgrades, and rollbacks easier to manage while preserving persistent PostgreSQL storage and integrating with the existing Vault and External Secrets configuration.
-
-# Milestone 9 – GitOps with Argo CD
-
-## Overview
-
-This milestone introduces **Argo CD** to OpsFusion-Platform to implement GitOps-based continuous deployment.
-
-Argo CD continuously monitors the GitHub repository and reconciles the Kubernetes cluster with the desired state defined in the repository's Helm charts.
-
-## Argo CD Setup
-
-Argo CD is installed declaratively using Kustomize. All seven Argo CD workloads are configured to run on the dedicated node labeled `type=dependent_services`.
-
-### Prerequisites
-
-- A running Kubernetes cluster.
-- A node labeled `type=dependent_services`.
-- `kubectl` installed.
-
-### Install Argo CD
-
-From the repository root, apply the Argo CD configuration:
+Argo CD is installed declaratively with Kustomize, and all seven of its workloads run on the `type=dependent_services` node.
 
 ```bash
 kubectl apply -k argocd/
-```
-
-Verify the installation:
-
-```bash
 kubectl get pods -n argocd -o wide
-```
 
-### Access Argo CD UI
-
-Start port forwarding:
-
-```bash
-kubectl port-forward svc/argocd-server -n argocd 8080:443
-```
-
-Open `https://localhost:8080`.
-
-Retrieve the initial admin password:
-
-```bash
+kubectl port-forward svc/argocd-server -n argocd 8080:443       # https://localhost:8080
 kubectl get secret argocd-initial-admin-secret -n argocd \
-  -o jsonpath="{.data.password}" | base64 -d; echo
+  -o jsonpath="{.data.password}" | base64 -d; echo              # login: admin
 ```
 
-Log in using username `admin` and the retrieved password. Change the initial password after logging in.
+Change the initial admin password after logging in.
 
-## Argo CD Applications
+### Applications
 
-Two applications are managed declaratively through `argocd/applications.yaml`:
+`argocd/applications.yaml` declares both applications. They use automated sync with pruning and self-healing, and need no repository credentials because the repository is public.
 
-| Application | Helm Chart | Namespace |
+| Application | Chart | Namespace |
 |---|---|---|
-| opsfusion-api | `helm/opsfusion-api` | student-api |
-| opsfusion-database | `helm/opsfusion-database` | student-api |
+| `opsfusion-api` | `helm/opsfusion-api` | `student-api` |
+| `opsfusion-database` | `helm/opsfusion-database` | `student-api` |
 
-Both applications use automated synchronization with pruning and self-healing enabled.
+<div align="center">
 
-The GitHub repository is public, so Argo CD does not require additional repository credentials.
-
-## CI/CD Integration
-
-The GitHub Actions workflow is defined in `.github/workflows/ci.yml`.
-
-It uses a self-hosted runner and requires the following GitHub repository secrets:
-
-- `DOCKERHUB_USERNAME`
-- `DOCKERHUB_TOKEN`
-
-The pipeline performs the following steps:
-
-1. Builds the application and runs tests and linting.
-2. Builds and pushes the Docker image to Docker Hub using the Git commit SHA as its tag.
-3. Updates `helm/opsfusion-api/values.yaml` with the new image tag.
-4. Commits and pushes the updated Helm values file to GitHub.
-5. Argo CD detects the Git change and automatically deploys the updated application.
-
-The workflow triggers on pushes to `main` affecting `app/**`. Manual execution is also supported through `workflow_dispatch`.
-
-## Argo CD Deployment Status
-
-Both applications are successfully synchronized and healthy.
+<h3>Argo CD Applications: Synced and Healthy</h3>
 
 <img width="1912" height="933" alt="Argo CD Applications - Synced and Healthy" src="https://github.com/user-attachments/assets/27010586-783c-40f2-8413-94bae13a9141" />
 
-## Verification
-
-Check application synchronization and health:
+</div>
 
 ```bash
 kubectl get applications -n argocd
-```
-
-Check application and database pods:
-
-```bash
 kubectl get pods -n student-api -o wide
-```
-
-Verify the deployed API image:
-
-```bash
 kubectl get deployment student-api -n student-api \
-  -o jsonpath='{.spec.template.spec.containers[?(@.name=="api")].image}{"\n"}'
+  -o jsonpath='{.spec.template.spec.containers[?(@.name=="api")].image}{"\n"}'     # deployed image
 ```
 
-## GitOps Deployment Workflow
+---
 
-The deployment process follows a **pull-based GitOps model**:
+## Observability
 
-- GitHub Actions handles continuous integration and publishes versioned Docker images.
-- GitHub remains the single source of truth for the desired Kubernetes configuration.
-- Argo CD continuously monitors the repository and detects configuration changes.
-- Automated synchronization reconciles the Kubernetes cluster with the latest Helm configuration.
+*Milestones 10–11: metrics, logs, dashboards and Slack alerting.*
 
-This eliminates the need for GitHub Actions to directly deploy applications to Kubernetes and enables Argo CD to continuously maintain the desired application state.
-
- 
-
-# Milestone 10 – Setup an observability stack
-
-## Overview
-
-This milestone introduces metrics-based monitoring for the OpsFusion-Platform Kubernetes environment using Prometheus and Grafana.
-
-The observability stack collects infrastructure, Kubernetes, application endpoint, and PostgreSQL metrics to provide visibility into service health and resource utilization.
-
-## Architecture
-
-The observability components are deployed in the `observability` namespace, with workloads scheduled on the node labeled `type=dependent_services`.
-
-PostgreSQL Exporter runs alongside the database workload in the `student-api` namespace.
+Everything runs in the `observability` namespace on the `type=dependent_services` node, except PostgreSQL Exporter, which runs next to the database in `student-api`.
 
 ```text
-                    Kubernetes Cluster
-                           |
-             +-------------+-------------+
-             |                           |
-             v                           v
-      Observability Namespace      student-api Namespace
-             |                           |
-       +-----+------+                    |
-       |            |                    |
-       v            v                    v
-   Prometheus    Grafana          PostgreSQL Exporter
-       |            |                    |
-       |            |                    v
-       |            |                PostgreSQL
-       |            |
-       +------------+
-        Prometheus
-        Data Source
+Metrics:  Node Exporter · kube-state-metrics · PostgreSQL Exporter · Blackbox Exporter · API /metrics
+              → Prometheus → Grafana
+                          → Alertmanager → Slack #alerts
+Logs:     Student API pods → Grafana Alloy → Loki → Grafana
 ```
-
-## Components Implemented
 
 | Component | Responsibility |
 |---|---|
-| Prometheus | Collects and stores time-series metrics |
-| Grafana | Visualizes metrics through dashboards |
-| Node Exporter | Exposes Linux host-level metrics |
-| kube-state-metrics | Exposes Kubernetes object and workload state metrics |
-| PostgreSQL Exporter | Exposes PostgreSQL database metrics |
-| Blackbox Exporter | Probes internal HTTP endpoints for availability |
+| Prometheus | Collects and stores time-series metrics (persistent storage, resource limits) |
+| Alertmanager | Routes firing and resolved alerts to Slack |
+| Grafana | Dashboards and log exploration, with Prometheus as default data source |
+| Node Exporter | Linux host metrics |
+| kube-state-metrics | Kubernetes object and workload state |
+| PostgreSQL Exporter | Database metrics, using the existing `database-credentials` Secret |
+| Blackbox Exporter | HTTP availability probes for the Student API, Argo CD and Vault |
+| Grafana Loki | Log storage: SingleBinary mode, 5 Gi PVC, filesystem storage, 7-day retention |
+| Grafana Alloy | Discovers pods in `student-api`, collects logs from the `api` container with `loki.source.kubernetes` and forwards them with `loki.write` |
 
-## Deployment Configuration
+### Deploy
 
-Configuration files are maintained under:
-
-```text
-observability/
-├── namespace.yaml
-├── prometheus/
-│   └── values.yaml
-├── grafana/
-│   └── values.yaml
-└── postgres-exporter/
-    └── values.yaml
-```
-
-### 1. Create the Observability Namespace
+Charts come from the `prometheus-community` and `grafana` Helm repositories.
 
 ```bash
 kubectl apply -f observability/namespace.yaml
-```
 
-### 2. Deploy Prometheus
-
-Prometheus is deployed using the `prometheus-community/prometheus` Helm chart.
-
-```bash
 helm upgrade --install prometheus prometheus-community/prometheus \
-  --namespace observability \
-  --version 31.0.2 \
-  --values observability/prometheus/values.yaml
-```
+  --namespace observability --version 31.0.2 --values observability/prometheus/values.yaml
 
-The Prometheus configuration includes:
+helm upgrade --install postgres-exporter prometheus-community/prometheus-postgres-exporter \
+  --namespace student-api --version 8.3.0 --values observability/postgres-exporter/values.yaml
 
-- Persistent storage.
-- Resource requests and limits.
-- Node selection for the `dependent_services` node.
-- Node Exporter and kube-state-metrics monitoring.
-- PostgreSQL Exporter scraping.
-- Blackbox HTTP probing.
+helm upgrade --install blackbox prometheus-community/prometheus-blackbox-exporter \
+  --namespace observability --version 12.0.0 --set nodeSelector.type=dependent_services
 
-### 3. Deploy PostgreSQL Exporter
-
-PostgreSQL Exporter collects database statistics from PostgreSQL.
-
-It uses the existing `database-credentials` Kubernetes Secret rather than storing database credentials directly in the configuration file.
-
-```bash
-helm upgrade --install postgres-exporter \
-  prometheus-community/prometheus-postgres-exporter \
-  --namespace student-api \
-  --version 8.3.0 \
-  --values observability/postgres-exporter/values.yaml
-```
-
-The exporter is scheduled on the database node and exposes metrics through its Kubernetes Service.
-
-### 4. Deploy Blackbox Exporter
-
-Blackbox Exporter is used to probe internal HTTP endpoints.
-
-```bash
-helm upgrade --install blackbox \
-  prometheus-community/prometheus-blackbox-exporter \
-  --namespace observability \
-  --version 12.0.0 \
-  --set nodeSelector.type=dependent_services
-```
-
-The configured HTTP probe targets are:
-
-- Student REST API
-- Argo CD server
-- Vault
-
-Prometheus uses the `blackbox-http` scrape job to collect probe results.
-
-### 5. Deploy Grafana
-
-Grafana is deployed using the Grafana Helm chart.
-
-```bash
 helm upgrade --install grafana grafana/grafana \
-  --namespace observability \
-  --values observability/grafana/values.yaml
-```
+  --namespace observability --values observability/grafana/values.yaml
 
-Grafana is configured with:
-
-- Persistent storage.
-- Resource requests and limits.
-- Node selection for the `dependent_services` node.
-- Prometheus as its default data source.
-
-## Accessing the Monitoring Dashboards
-
-Use port forwarding to access Grafana locally:
-
-```bash
-kubectl port-forward -n observability svc/grafana 3000:80
-```
-
-Open:
-
-```text
-http://localhost:3000
-```
-
-Log in using the configured Grafana administrator credentials.
-
-## Prometheus Verification
-
-Access the Prometheus UI:
-
-```bash
-kubectl port-forward -n observability svc/prometheus-server 9090:80
-```
-
-Open:
-
-```text
-http://localhost:9090
-```
-
-Verify scrape targets under:
-
-```text
-Status → Targets
-```
-
-The configured monitoring targets include:
-
-- Kubernetes API server
-- Kubernetes nodes
-- Kubernetes cAdvisor
-- Kubernetes pods
-- Kubernetes service endpoints
-- Node Exporter
-- PostgreSQL Exporter
-- Blackbox Exporter probes
-
-## PostgreSQL Metrics
-
-PostgreSQL Exporter exposes database-level metrics that can be queried using PromQL.
-
-### Active Database Connections
-
-```promql
-pg_stat_database_numbackends{datname="opsfusion"}
-```
-
-Returns the number of active connections associated with the `opsfusion` database.
-
-### Transaction Commits per Second
-
-```promql
-sum by (datname) (
-  rate(pg_stat_database_xact_commit{datname="opsfusion"}[5m])
-)
-```
-
-Calculates the per-second rate of committed transactions over a five-minute window.
-
-### Total Committed Transactions
-
-```promql
-pg_stat_database_xact_commit{datname="opsfusion"}
-```
-
-Returns the cumulative number of committed transactions since PostgreSQL statistics were last reset.
-
-## Current Implementation Status
-
-- Prometheus deployed and collecting metrics.
-- Grafana deployed with Prometheus configured as its data source.
-- Node Exporter and kube-state-metrics targets configured.
-- PostgreSQL Exporter deployed and successfully scraped.
-- Blackbox HTTP probes configured for the API, Argo CD, and Vault.
-- Kubernetes infrastructure dashboard created.
-- PostgreSQL monitoring dashboard under development.
-
-### Grafana Monitoring Dashboards
-
-#### 1. CPU Utilization
-
-![CPU Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png)
-
-**What it monitors:** Shows CPU utilization percentage for each Kubernetes node, helping identify nodes experiencing high CPU usage.
-
-**PromQL:**
-```promql
-100 * (
-  1 - avg by (instance) (
-    rate(node_cpu_seconds_total{mode="idle"}[5m])
-  )
-)
-```
-
-#### 2. Memory Utilization
-
-![Memory Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png)
-
-**What it monitors:** Displays memory utilization across Kubernetes nodes, helping identify memory pressure and potential resource constraints.
-
-**PromQL:**
-```promql
-100 * (
-  1 -
-  (
-    node_memory_MemAvailable_bytes
-    /
-    node_memory_MemTotal_bytes
-  )
-)
-```
-
-#### 3. Disk Utilization
-
-![Disk Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png)
-
-**What it monitors:** Tracks filesystem disk usage and helps identify storage capacity issues.
-
-**PromQL:**
-```promql
-100 * (
-  1 -
-  (
-    node_filesystem_avail_bytes
-    /
-    node_filesystem_size_bytes
-  )
-)
-```
-
-#### 4. Network Transmit
-
-![Network Transmit](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png)
-
-**What it monitors:** Measures outgoing network traffic from Kubernetes nodes in bytes per second.
-
-**PromQL:**
-```promql
-sum by (instance) (
-  rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m])
-)
-```
-
-#### 5. Network Receive
-
-![Network Receive](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png)
-
-**What it monitors:** Measures incoming network traffic to Kubernetes nodes in bytes per second.
-
-**PromQL:**
-```promql
-sum by (instance) (
-  rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m])
-)
-```
-
-#### 6. PostgreSQL Monitoring
-
-![PostgreSQL Monitoring](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png)
-
-**What it monitors:** Tracks PostgreSQL database activity, including active connections and transaction throughput, using PostgreSQL Exporter metrics.
-
-**Active Database Connections:**
-```promql
-pg_stat_database_numbackends{datname="opsfusion"}
-```
-
-**Transaction Commits per Second:**
-```promql
-sum by (datname) (
-  rate(pg_stat_database_xact_commit{datname="opsfusion"}[5m])
-)
-```
----
-
-## Centralized Application Logging
-
-Centralized application logging is implemented using Grafana Alloy and Grafana Loki.
-
-Grafana Alloy discovers Kubernetes application pods and collects their logs. The collected logs are forwarded to Grafana Loki, where they are stored and queried through Grafana.
-
-### Logging Architecture
-
-```text
-       Student API Pods
-       (student-api namespace)
-                 |
-                 | Application Logs
-                 v
-           Grafana Alloy
-       (Kubernetes Discovery)
-                 |
-                 | Log Forwarding
-                 v
-            Grafana Loki
-          (Log Storage)
-                 |
-                 | LogQL Queries
-                 v
-              Grafana
-           (Log Visualization)
-```
-
-### Components
-
-| Component | Responsibility |
-|---|---|
-| Grafana Alloy | Discovers Kubernetes pods and collects application logs |
-| Grafana Loki | Receives and stores application log streams |
-| Grafana | Queries and visualizes logs using LogQL |
-
-### 1. Deploy Grafana Loki
-
-Loki is deployed in the `observability` namespace using the Grafana Loki Helm chart.
-
-```bash
 helm upgrade --install loki grafana/loki \
-  --namespace observability \
-  --values observability/loki/values.yaml \
-  --set minio.enabled=false
-```
+  --namespace observability --values observability/loki/values.yaml --set minio.enabled=false
 
-**Configuration:**
-- SingleBinary deployment mode.
-- Persistent storage using a 5 Gi PVC.
-- Filesystem-based storage.
-- Seven-day log retention.
-- Resource requests and limits.
-- Scheduled on the `dependent_services` node.
-
-Loki exposes its HTTP API on port `3100`.
-
-Internal service endpoint:
-
-```text
-http://loki.observability.svc.cluster.local:3100
-```
-
-### 2. Deploy Grafana Alloy
-
-Grafana Alloy is deployed as a Kubernetes Deployment in the `observability` namespace.
-
-```bash
 helm upgrade --install alloy grafana/alloy \
-  --namespace observability \
-  --values observability/alloy/values.yaml
+  --namespace observability --values observability/alloy/values.yaml
 ```
 
-Alloy uses Kubernetes service discovery to identify application pods and collect their logs.
-
-The Alloy configuration:
-- Discovers Kubernetes pods through the Kubernetes API.
-- Filters application logs from the `student-api` namespace.
-- Selects the `api` container.
-- Uses `loki.source.kubernetes` to collect logs.
-- Uses `loki.write` to forward logs to Loki.
-
-Loki push endpoint:
-
-```text
-http://loki.observability.svc.cluster.local:3100/loki/api/v1/push
-```
-
-### 3. Configure Loki as a Grafana Data Source
-
-Loki is configured as a data source in Grafana.
-
-Navigate to:
-
-`Connections → Data Sources → Add data source → Loki`
-
-Configure the following URL:
-
-```text
-http://loki.observability.svc.cluster.local:3100
-```
-
-Save and test the data source.
-
-### 4. Query Application Logs Using LogQL
-
-Grafana Explore is used to query and inspect application logs stored in Loki.
-
-Select the Loki data source and execute the following query to retrieve Student API logs:
-
-```logql
-{namespace="student-api", container="api"}
-```
-
-To filter logs containing `INFO`:
-
-```logql
-{namespace="student-api", container="api"} |= "INFO"
-```
-
-These queries allow application logs to be filtered using Kubernetes labels and log content.
-
-### 5. Verify Centralized Logging
-
-Check the Alloy deployment:
+### Access
 
 ```bash
-kubectl get pods -n observability
+kubectl port-forward -n observability svc/grafana 3000:80              # http://localhost:3000
+kubectl port-forward -n observability svc/prometheus-server 9090:80    # http://localhost:9090
 ```
 
-Inspect Alloy logs:
+In Prometheus, open **Status → Targets** to confirm the scrape targets: Kubernetes API server, nodes, cAdvisor, pods and service endpoints, plus Node Exporter, PostgreSQL Exporter and the Blackbox probes.
 
-```bash
-kubectl logs -n observability deployment/alloy -c alloy --since=5m
+### Metrics Dashboards
+
+<div align="center">
+
+<h3>Kubernetes Infrastructure</h3>
+
+</div>
+
+| CPU Utilization | Memory Utilization | Disk Utilization |
+|:---:|:---:|:---:|
+| ![CPU Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png) | ![Memory Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png) | ![Disk Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png) |
+
+| Network Transmit | Network Receive | PostgreSQL Monitoring |
+|:---:|:---:|:---:|
+| ![Network Transmit](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png) | ![Network Receive](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png) | ![PostgreSQL Monitoring](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png) |
+
+<details>
+<summary><b>PromQL behind each panel</b></summary>
+
+**CPU utilization (% per node)**
+
+```promql
+100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])))
 ```
 
-Check Loki resources:
+**Memory utilization (%)**
 
-```bash
-kubectl get pods,statefulsets,svc -n observability
+```promql
+100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes))
 ```
 
-Verify log collection by executing the LogQL queries in Grafana Explore.
+**Disk utilization (%)**
 
-### Centralized Logging Result
+```promql
+100 * (1 - (node_filesystem_avail_bytes / node_filesystem_size_bytes))
+```
 
-The centralized application logging pipeline is successfully implemented:
+**Network transmit / receive (bytes per second)**
 
-**Application Logs → Grafana Alloy → Grafana Loki → Grafana**
+```promql
+sum by (instance) (rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))
+sum by (instance) (rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))
+```
 
-![Centralized Logging](screenshots/observability/centralized%20logging)
+**PostgreSQL: active connections and commits per second**
 
-# Milestone 11: Dashboards & Alerts
+```promql
+pg_stat_database_numbackends{datname="opsfusion"}
+sum by (datname) (rate(pg_stat_database_xact_commit{datname="opsfusion"}[5m]))
+```
 
-Grafana dashboards, Prometheus alert rules, and Slack notifications through Alertmanager.
+</details>
 
-**Flow:** Student API `/metrics` + exporters → Prometheus → Alertmanager → Slack `#alerts`.
-**Logs:** pods → Grafana Alloy → Loki → Grafana.
+### Imported Dashboards
 
-## 1. Dashboards
+Import via Grafana → Dashboards → New → Import, enter the ID and select the Prometheus data source.
 
 | Dashboard | Source | Grafana ID |
 |---|---|---|
 | Node metrics | Node Exporter | 1860 |
 | Kube-state metrics | kube-state-metrics | 13332 |
-| DB metrics | PostgreSQL exporter | 9628 |
+| DB metrics | PostgreSQL Exporter | 9628 |
 | Blackbox (uptime, latency) | Blackbox Exporter | 7587 |
 | Application error logs | Loki | custom |
 
-Import: Grafana → Dashboards → New → Import → enter the ID → select the Prometheus data source.
+| Node | Kube-state | DB |
+|:---:|:---:|:---:|
+| ![Node](screenshots/node-dashboard.png) | ![Kube-state](screenshots/kube-state-dashboard.png) | ![DB](screenshots/db-dashboard.png) |
 
-Error logs panel query (matches error keywords and HTTP 4xx/5xx status codes):
+| Blackbox | Error logs |
+|:---:|:---:|
+| ![Blackbox](screenshots/blackbox-dashboard.png) | ![Error logs](screenshots/error-logs-dashboard.png) |
+
+### Centralized Logging
+
+Add Loki in Grafana under **Connections → Data Sources → Add data source → Loki** with the URL `http://loki.observability.svc.cluster.local:3100`. Alloy pushes to `http://loki.observability.svc.cluster.local:3100/loki/api/v1/push`.
+
+Query logs in Grafana Explore with LogQL:
 
 ```logql
-{namespace="student-api"} |~ `(?i)error|exception|traceback|" [45][0-9]{2} -`
+{namespace="student-api", container="api"}
+{namespace="student-api", container="api"} |= "INFO"
+{namespace="student-api"} |~ `(?i)error|exception|traceback|" [45][0-9]{2} -`    # error-logs dashboard panel
 ```
 
-![Node](screenshots/node-dashboard.png)
-![Kube-state](screenshots/kube-state-dashboard.png)
-![DB](screenshots/db-dashboard.png)
-![Blackbox](screenshots/blackbox-dashboard.png)
-![Error logs](screenshots/error-logs-dashboard.png)
+```bash
+kubectl get pods,statefulsets,svc -n observability
+kubectl logs -n observability deployment/alloy -c alloy --since=5m
+```
 
-## 2. Alert rules
+<div align="center">
 
-The API exposes `/metrics` (`http_requests_total`, `http_request_errors_total`, `http_request_duration_seconds`) and Prometheus scrapes each pod directly (`student-api` job). Rules are defined in `observability/prometheus/values.yaml` under `serverFiles.alerting_rules.yml`.
+<h3>Centralized Logging</h3>
+
+![Centralized Logging](screenshots/observability/centralized%20logging)
+
+</div>
+
+### Alerting
+
+The API exposes `/metrics` (`http_requests_total`, `http_request_errors_total`, `http_request_duration_seconds`), which Prometheus scrapes from each pod through the `student-api` job. Alert rules live in `observability/prometheus/values.yaml` under `serverFiles.alerting_rules.yml`.
 
 | Alert | Condition |
 |---|---|
-| HighCPUUsage | CPU > 80% for 5m |
-| HighDiskUsage | Disk > 80% for 5m |
-| ErrorRateSpike | > 5 server errors in 10m |
-| HighLatencyP90 / P95 / P99 | > 0.5s / 1s / 2s for 2m |
-| HighRequestRate | > 5 req/s (5m average) for 1m |
-| CriticalServiceRestarted | Postgres, Vault or Argo CD pod restarted in 10m |
+| `HighCPUUsage` | CPU > 80% for 5m |
+| `HighDiskUsage` | Disk > 80% for 5m |
+| `ErrorRateSpike` | More than 5 server errors in 10m |
+| `HighLatencyP90` / `P95` / `P99` | > 0.5s / 1s / 2s for 2m |
+| `HighRequestRate` | > 5 req/s (5-minute average) for 1m |
+| `CriticalServiceRestarted` | Postgres, Vault or Argo CD pod restarted in 10m |
 
-## 3. Slack notifications
-
-Create a Slack app with Incoming Webhooks and add a webhook for `#alerts`. Store the URL as a Secret so it never goes into Git:
+**Slack notifications:** create a Slack app with Incoming Webhooks and add a webhook for `#alerts`. Store the URL as a Secret so it never reaches Git. Alertmanager mounts it, reads `/etc/alertmanager/secrets/slack/url`, and posts firing and resolved alerts.
 
 ```bash
 read -p "Paste Slack webhook URL: " URL
 kubectl create secret generic slack-webhook -n observability --from-literal=url="$URL"
 unset URL && clear
-```
 
-Alertmanager (configured in `observability/prometheus/values.yaml`) mounts the Secret, reads the URL from `/etc/alertmanager/secrets/slack/url`, and posts firing and resolved alerts to Slack. Apply:
-
-```bash
 helm upgrade prometheus prometheus-community/prometheus \
-  --namespace observability --version 31.0.2 \
-  --values observability/prometheus/values.yaml
+  --namespace observability --version 31.0.2 --values observability/prometheus/values.yaml
 ```
 
-## 4. Testing
+**Test the pipeline:**
 
 ```bash
-# Send a test alert to Alertmanager
 kubectl run am-test --rm -it --restart=Never -n observability --image=curlimages/curl -- \
   curl -s -XPOST -H 'Content-Type: application/json' \
   http://prometheus-alertmanager.observability.svc.cluster.local:9093/api/v2/alerts \
   -d '[{"labels":{"alertname":"TestAlert","severity":"info"},"annotations":{"summary":"Test alert","description":"Alertmanager to Slack works."}}]'
 
-# Watch alert states (http://localhost:9191/alerts)
-kubectl port-forward -n observability svc/prometheus-server 9191:80
+kubectl port-forward -n observability svc/prometheus-server 9191:80    # http://localhost:9191/alerts
 ```
 
-![Slack alerts](screenshots/m11-slack-alerts.png)
-![Prometheus alerts](screenshots/m11-prometheus-alerts.png)
-
+| Slack Alerts | Prometheus Alerts |
+|:---:|:---:|
+| ![Slack alerts](screenshots/m11-slack-alerts.png) | ![Prometheus alerts](screenshots/m11-prometheus-alerts.png) |
