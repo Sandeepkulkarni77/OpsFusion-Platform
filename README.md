@@ -590,39 +590,19 @@ Example LogQL queries in Grafana Explore:
 
 ### Grafana dashboards
 
-The project includes dashboards for Kubernetes node metrics, Kubernetes object state, PostgreSQL metrics, Blackbox uptime/latency and application error logs.
-
-| Dashboard                     | Data source         | Grafana dashboard ID |
-| ----------------------------- | ------------------- | -------------------- |
-| Node metrics                  | Node Exporter       | `1860`               |
-| Kubernetes state              | kube-state-metrics  | `13332`              |
-| PostgreSQL metrics            | PostgreSQL Exporter | `9628`               |
-| Blackbox (uptime and latency) | Blackbox Exporter   | `7587`               |
-| Application error logs        | Loki                | Custom               |
-
-Import community dashboards through **Grafana → Dashboards → New → Import**, then select the Prometheus data source. The application error-log panel uses LogQL to match error keywords and HTTP 4xx/5xx responses:
-
-```logql
-{namespace="student-api"} |~ `(?i)error|exception|traceback|" [45][0-9]{2} -`
-```
+The dashboards below show the resource utilization and PostgreSQL monitoring views captured from the running cluster.
 
 <p align="center">
-  <img src="screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png" alt="CPU utilization dashboard" />
-  <img src="screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png" alt="Memory utilization dashboard" />
-  <img src="screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png" alt="Disk utilization dashboard" />
-  <img src="screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png" alt="Network transmit dashboard" />
-  <img src="screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png" alt="Network receive dashboard" />
-  <img src="screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png" alt="PostgreSQL monitoring dashboard" />
-
+  <img width="49%" src="screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png" alt="CPU utilization dashboard" />
+  <img width="49%" src="screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png" alt="Memory utilization dashboard" />
 </p>
-
 <p align="center">
-  <img src="screenshots/node-dashboard.png" alt="Node metrics dashboard" />
-  <img src="screenshots/kube-state-dashboard.png" alt="Kubernetes state dashboard" />
-  <img src="screenshots/db-dashboard.png" alt="Database dashboard" />
-  <img src="screenshots/blackbox-dashboard.png" alt="Blackbox dashboard" />
-  <img src="screenshots/error-logs-dashboard.png" alt="Application error logs dashboard" />
-
+  <img width="49%" src="screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png" alt="Disk utilization dashboard" />
+  <img width="49%" src="screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png" alt="Network transmit dashboard" />
+</p>
+<p align="center">
+  <img width="49%" src="screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png" alt="Network receive dashboard" />
+  <img width="49%" src="screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png" alt="PostgreSQL monitoring dashboard" />
 </p>
 
 ### Prometheus alert rules
@@ -644,17 +624,26 @@ Rules are maintained in `observability/prometheus/values.yaml` under `serverFile
 | `HighRequestRate`            | Above 5 requests/second (5-minute average) for 1 minute      |
 | `CriticalServiceRestarted`   | PostgreSQL, Vault or Argo CD pod restarted within 10 minutes |
 
+<p align="center">
+  <img width="85%" src="screenshots/observability/m11-prometheus-alerts.png" alt="Prometheus alert rules and alert states" />
+</p>
+
 ### Slack notifications through Alertmanager
 
-Create a Slack app with Incoming Webhooks and configure a webhook for `#alerts`. Store the webhook URL in a Kubernetes Secret rather than committing it to Git:
+Alertmanager routes firing and resolved alerts to Slack through an incoming webhook. The webhook URL is stored in a Kubernetes Secret rather than committed to Git.
+
+Create the Secret securely:
 
 ```bash
-read -p "Paste Slack webhook URL: " URL
+read -s -p "Paste Slack webhook URL: " URL
+echo
 kubectl create secret generic slack-webhook -n observability --from-literal=url="$URL"
-unset URL && clear
+unset URL
 ```
 
-Alertmanager is configured in `observability/prometheus/values.yaml`. It mounts the Secret and reads the URL from `/etc/alertmanager/secrets/slack/url`, then sends firing and resolved notifications to Slack. Apply the updated Prometheus chart configuration:
+Alertmanager is configured in `observability/prometheus/values.yaml`. It mounts the Secret and reads the URL from `/etc/alertmanager/secrets/slack/url`.
+
+Apply the updated Prometheus chart configuration:
 
 ```bash
 helm upgrade prometheus prometheus-community/prometheus \
@@ -680,9 +669,8 @@ kubectl port-forward -n observability svc/prometheus-server 9191:80
 Then open `http://localhost:9191/alerts`.
 
 <p align="center">
-  <img src="screenshots/m11-slack-alerts.png" alt="Slack alert notifications" />
-  <img src="screenshots/m11-prometheus-alerts.png" alt="Prometheus alert rules" />
-
+  <img width="49%" src="screenshots/observability/m11-slack-alerts.png" alt="Slack alert notifications" />
+  <img width="49%" src="screenshots/observability/m11-prometheus-alerts.png" alt="Prometheus alert rules" />
 </p>
 
 ## Reference
