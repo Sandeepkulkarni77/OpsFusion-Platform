@@ -1914,7 +1914,8 @@ pg_stat_database_numbackends{datname="opsfusion"}
 sum by (datname) (
   rate(pg_stat_database_xact_commit{datname="opsfusion"}[5m])
 )
-```---
+```
+---
 
 ## Centralized Application Logging
 
@@ -2068,5 +2069,81 @@ The centralized application logging pipeline is successfully implemented:
 
 ![Centralized Logging](screenshots/observability/centralized%20logging)
 
+# Milestone 11: Dashboards & Alerts
 
+Grafana dashboards, Prometheus alert rules, and Slack notifications through Alertmanager.
+
+**Flow:** Student API `/metrics` + exporters → Prometheus → Alertmanager → Slack `#alerts`.
+**Logs:** pods → Grafana Alloy → Loki → Grafana.
+
+## 1. Dashboards
+
+| Dashboard | Source | Grafana ID |
+|---|---|---|
+| Node metrics | Node Exporter | 1860 |
+| Kube-state metrics | kube-state-metrics | 13332 |
+| DB metrics | PostgreSQL exporter | 9628 |
+| Blackbox (uptime, latency) | Blackbox Exporter | 7587 |
+| Application error logs | Loki | custom |
+
+Import: Grafana → Dashboards → New → Import → enter the ID → select the Prometheus data source.
+
+Error logs panel query (matches error keywords and HTTP 4xx/5xx status codes):
+
+```logql
+{namespace="student-api"} |~ `(?i)error|exception|traceback|" [45][0-9]{2} -`
+```
+
+![Node](screenshots/node-dashboard.png)
+![Kube-state](screenshots/kube-state-dashboard.png)
+![DB](screenshots/db-dashboard.png)
+![Blackbox](screenshots/blackbox-dashboard.png)
+![Error logs](screenshots/error-logs-dashboard.png)
+
+## 2. Alert rules
+
+The API exposes `/metrics` (`http_requests_total`, `http_request_errors_total`, `http_request_duration_seconds`) and Prometheus scrapes each pod directly (`student-api` job). Rules are defined in `observability/prometheus/values.yaml` under `serverFiles.alerting_rules.yml`.
+
+| Alert | Condition |
+|---|---|
+| HighCPUUsage | CPU > 80% for 5m |
+| HighDiskUsage | Disk > 80% for 5m |
+| ErrorRateSpike | > 5 server errors in 10m |
+| HighLatencyP90 / P95 / P99 | > 0.5s / 1s / 2s for 2m |
+| HighRequestRate | > 5 req/s (5m average) for 1m |
+| CriticalServiceRestarted | Postgres, Vault or Argo CD pod restarted in 10m |
+
+## 3. Slack notifications
+
+Create a Slack app with Incoming Webhooks and add a webhook for `#alerts`. Store the URL as a Secret so it never goes into Git:
+
+```bash
+read -p "Paste Slack webhook URL: " URL
+kubectl create secret generic slack-webhook -n observability --from-literal=url="$URL"
+unset URL && clear
+```
+
+Alertmanager (configured in `observability/prometheus/values.yaml`) mounts the Secret, reads the URL from `/etc/alertmanager/secrets/slack/url`, and posts firing and resolved alerts to Slack. Apply:
+
+```bash
+helm upgrade prometheus prometheus-community/prometheus \
+  --namespace observability --version 31.0.2 \
+  --values observability/prometheus/values.yaml
+```
+
+## 4. Testing
+
+```bash
+# Send a test alert to Alertmanager
+kubectl run am-test --rm -it --restart=Never -n observability --image=curlimages/curl -- \
+  curl -s -XPOST -H 'Content-Type: application/json' \
+  http://prometheus-alertmanager.observability.svc.cluster.local:9093/api/v2/alerts \
+  -d '[{"labels":{"alertname":"TestAlert","severity":"info"},"annotations":{"summary":"Test alert","description":"Alertmanager to Slack works."}}]'
+
+# Watch alert states (http://localhost:9191/alerts)
+kubectl port-forward -n observability svc/prometheus-server 9191:80
+```
+
+![Slack alerts](screenshots/m11-slack-alerts.png)
+![Prometheus alerts](screenshots/m11-prometheus-alerts.png)
 
