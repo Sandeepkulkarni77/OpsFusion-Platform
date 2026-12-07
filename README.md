@@ -4,9 +4,10 @@
   <p>Taking a Flask REST API from local development to a production-style Kubernetes environment through automated CI/CD, infrastructure provisioning, GitOps deployments, monitoring and centralized logging.</p>
 </div>
 
-<p align="center">
-  <img width="1551" height="1014" alt="OpsFusion architecture" src="https://github.com/user-attachments/assets/5e2281bd-5853-466b-9195-e021b106e1fb" />
+<h2 align="center"> Architecture</h2>
 
+<p align="center">
+  <img src="./OpsFusion-End-to-End-Architecture.svg" alt="OpsFusion End-to-End Architecture" width="100%">
 </p>
 
 ## Table of Contents
@@ -567,17 +568,15 @@ The project includes dashboards for Kubernetes node metrics, Kubernetes object s
 | Blackbox (Uptime & Latency) | Blackbox Exporter   | `7587`               |
 | Application Error Logs      | Loki                | Custom               |
 
-The following panels provide a closer look at the implemented monitoring metrics. Each includes a brief explanation and an expandable PromQL query.
-
-\<table> \<tr> \<td width="50%" valign="top">
+The following panels provide a closer look at the implemented monitoring metrics. Each includes a brief explanation and a PromQL query.
 
 **CPU Utilization**
 
-\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png" alt="CPU Utilization" width="100%"/>
+![CPU Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-32.png)
 
 Measures CPU utilization for each Kubernetes node.
 
-\<details> \<summary>View PromQL Query\</summary>
+**PromQL Query**
 
 ```promql
 100 * (
@@ -589,15 +588,13 @@ Measures CPU utilization for each Kubernetes node.
 
 **What it does:** Calculates CPU usage by subtracting the average idle CPU percentage from 100% over a 5-minute window.
 
-\</details> \</td> \<td width="50%" valign="top">
-
 **Memory Utilization**
 
-\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png" alt="Memory Utilization" width="100%"/>
+![Memory Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-35-57.png)
 
 Shows memory consumption across Kubernetes nodes.
 
-\<details> \<summary>View PromQL Query\</summary>
+**PromQL Query**
 
 ```promql
 100 * (
@@ -611,19 +608,13 @@ Shows memory consumption across Kubernetes nodes.
 
 **What it does:** Calculates used memory as a percentage of total memory using available and total memory metrics.
 
-\</details>
-\</td>
-\</tr>
-\<tr>
-\<td width="50%" valign="top">
-
 **Disk Utilization**
 
-\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png" alt="Disk Utilization" width="100%"/>
+![Disk Utilization](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-28.png)
 
 Tracks filesystem usage across Kubernetes nodes.
 
-\<details> \<summary>View PromQL Query\</summary>
+**PromQL Query**
 
 ```promql
 100 * (
@@ -637,15 +628,13 @@ Tracks filesystem usage across Kubernetes nodes.
 
 **What it does:** Calculates the percentage of filesystem capacity currently in use.
 
-\</details> \</td> \<td width="50%" valign="top">
-
 **Network Transmit**
 
-\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png" alt="Network Transmit" width="100%"/>
+![Network Transmit](screenshots/observability/Screenshot%20From%202026-12-05%2018-36-48.png)
 
 Measures outgoing network traffic in bytes per second.
 
-\<details> \<summary>View PromQL Query\</summary>
+**PromQL Query**
 
 ```promql
 sum by (instance) (
@@ -655,15 +644,13 @@ sum by (instance) (
 
 **What it does:** Calculates outgoing network traffic per node over 5 minutes, excluding loopback and common virtual interfaces.
 
-\</details> \</td> \</tr> \<tr> \<td width="50%" valign="top">
-
 **Network Receive**
 
-\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png" alt="Network Receive" width="100%"/>
+![Network Receive](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-00.png)
 
 Measures incoming network traffic in bytes per second.
 
-\<details> \<summary>View PromQL Query\</summary>
+**PromQL Query**
 
 ```promql
 sum by (instance) (
@@ -673,15 +660,13 @@ sum by (instance) (
 
 **What it does:** Calculates incoming network traffic per node over 5 minutes, excluding loopback and common virtual interfaces.
 
-\</details> \</td> \<td width="50%" valign="top">
-
 **PostgreSQL Monitoring**
 
-\<img src="./screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png" alt="PostgreSQL Monitoring" width="100%"/>
+![PostgreSQL Monitoring](screenshots/observability/Screenshot%20From%202026-12-05%2018-37-21.png)
 
 Monitors database connections and transaction activity for `opsfusion`.
 
-\<details> \<summary>Active Database Connections\</summary>
+**Active Database Connections**
 
 ```promql
 pg_stat_database_numbackends{datname="opsfusion"}
@@ -689,9 +674,7 @@ pg_stat_database_numbackends{datname="opsfusion"}
 
 **What it does:** Returns the number of PostgreSQL backends currently connected to the database.
 
-\</details>
-
-\<details> \<summary>Transaction Commits per Second\</summary>
+**Transaction Commits per Second**
 
 ```promql
 sum by (datname) (
@@ -700,8 +683,6 @@ sum by (datname) (
 ```
 
 **What it does:** Calculates the average rate of committed database transactions per second over 5 minutes.
-
-\</details> \</td> \</tr> \</table>
 
 ## 5. Centralized Application Logging
 
@@ -754,7 +735,9 @@ Filter logs containing `INFO`:
 
 **Centralized Logging Result**
 
+![Centralized Logging](screenshots/observability/centralized%20logging)
 
+---
 
 # Milestone 11: Dashboards & Alerts
 
@@ -835,24 +818,14 @@ Open [http://localhost:9191/alerts](http://localhost:9191/alerts).
 
 ### Alerting Screenshots
 
-<table>
-<tr>
-<td width="50%" valign="top">
+**Slack Notifications**
 
-<strong>Slack Notifications</strong>
+![Slack alerts](screenshots/observability/m11-slack-alerts.png)
 
-<img src="./screenshots/m11-slack-alerts.png" alt="Slack Notifications" width="100%"/>
+**Prometheus Alerts**
 
-</td>
-<td width="50%" valign="top">
+![Prometheus alerts](screenshots/observability/m11-prometheus-alerts.png)
 
-<strong>Prometheus Alerts</strong>
-
-<img src="./screenshots/m11-prometheus-alerts.png" alt="Prometheus Alerts" width="100%"/>
-
-</td>
-</tr>
-</table>
 ---
 
 ## Reference
@@ -862,4 +835,3 @@ This project follows the practical milestones in the [One2N SRE Bootcamp Exercis
 ## Author
 
 **Sandeep Kulkarni**
-
