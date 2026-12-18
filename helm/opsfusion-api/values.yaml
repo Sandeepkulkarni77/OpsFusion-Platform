@@ -3,7 +3,7 @@
 image:
   repository: sandeepkulkarn/opsfusion-api
   pullPolicy: IfNotPresent
-  tag: "25cc991a3a8efaa5991a49a7263f4aa07b6aee5b"
+  tag: "cc26a11195f7760ce9df0acfb0934549e9740eb4"
 
 containerPort: 8000
 
