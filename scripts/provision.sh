@@ -21,4 +21,4 @@ install_docker() {
     usermod -aG docker vagrant
 }
 
-
+install_docker

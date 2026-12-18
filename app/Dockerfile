@@ -20,6 +20,9 @@ COPY --from=builder /install /usr/local
 COPY app/app.py .
 COPY migrations ./migrations
 
+RUN mkdir -p /app/instance && \
+    chown -R 65532:65532 /app
+
 EXPOSE 8000
 
 USER 65532:65532
